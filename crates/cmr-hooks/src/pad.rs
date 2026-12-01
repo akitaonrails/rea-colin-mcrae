@@ -24,6 +24,45 @@ pub fn remap(buttons: u32, map: &[u8; GAME_BUTTONS]) -> u32 {
     out
 }
 
+/// Maps physical `buttons` during in-game `Button Setup` capture
+/// (`[0xd90518] == 4`). Capture (`0x4cec30`) accepts a press only when
+/// `count_ones() == 1`. When a layout like Modern maps one physical button
+/// (A = 1) to both menu Select (bit 0) and a driving action (bit 4,
+/// handbrake), keeping the highest bit gives capture a single button bit
+/// that normal in-race `remap` also sets; pressing two physical buttons at
+/// once still sets two bits and is ignored as before.
+pub fn remap_capture(buttons: u32, map: &[u8; GAME_BUTTONS]) -> u32 {
+    let mut out = buttons & !((1 << GAME_BUTTONS) - 1);
+    for p in 0..32u32 {
+        if buttons >> p & 1 == 0 {
+            continue;
+        }
+        let mut highest = None;
+        for (k, &m) in map.iter().enumerate() {
+            let physical = if m == 0 { k as u32 } else { u32::from(m) - 1 };
+            if physical == p {
+                highest = Some(k);
+            }
+        }
+        if let Some(k) = highest {
+            out |= 1 << k;
+        }
+    }
+    out
+}
+
+/// One pad poll (`cmr_pad_buttons`): `(extra_direction_flags, buttons)`.
+/// During `Button Setup` capture (`capturing`), the d-pad is kept out of the
+/// direction flags so pressing it cannot bind `"UP"`/`"DOWN"`, and multi-slot
+/// physical buttons collapse to their driving slot via [`remap_capture`].
+pub fn poll(buttons: u32, pov: u32, map: &[u8; GAME_BUTTONS], capturing: bool) -> (u32, u32) {
+    if capturing {
+        (0, remap_capture(buttons, map))
+    } else {
+        (pov_directions(pov), remap(buttons, map))
+    }
+}
+
 /// The game's direction flags (left 1, right 2, up 4, down 8, as the stick
 /// sets them) for a WinMM point-of-view hat in hundredths of a degree
 /// (0 up, 9000 right; 0xffff when centred). Diagonals set two.
@@ -92,5 +131,37 @@ mod tests {
         assert_eq!(pov_directions(4500), 4 | 2);
         assert_eq!(pov_directions(31500), 4 | 1);
         assert_eq!(pov_directions(22500), 8 | 1);
+    }
+
+    #[test]
+    fn capture_keeps_dpad_out_and_collapses_shared_menu_buttons() {
+        // Modern layout: A (1) feeds both Select (bit 0) and Handbrake (bit 4).
+        let modern = [1, 2, 4, 5, 1, 6, 7, 8, 0, 0, 0, 0];
+        assert_eq!(remap(1, &modern).count_ones(), 2, "normal poll sets both");
+
+        // During Button Setup capture, pressing A yields a single bit (bit 4)
+        // that matches normal race polling, and D-pad Up injects no direction.
+        let (dirs, cap_a) = poll(1, 0, &modern, true);
+        assert_eq!(dirs, 0, "no POV direction during capture");
+        assert_eq!(cap_a, 1 << 4);
+        assert_eq!(cap_a.count_ones(), 1);
+        assert_ne!(poll(1, 0xffff, &modern, false).1 & cap_a, 0);
+
+        // Every mapped Xbox button (A, B, Y, LB, RB, Back, Start, LS, RS)
+        // produces a distinct single bit in capture that fires in races.
+        for phys in [1u8, 2, 4, 5, 6, 7, 8, 9, 10] {
+            let raw = 1u32 << (phys - 1);
+            let (_, captured) = poll(raw, 18000, &modern, true);
+            assert_eq!(captured.count_ones(), 1, "button {phys}");
+            let (_, live) = poll(raw, 0xffff, &modern, false);
+            assert_ne!(live & captured, 0, "button {phys} must fire in race");
+        }
+
+        // Pressing two physical buttons together (A + B) still sets two bits,
+        // so 0x4cec30 rejects ambiguous chords.
+        assert_eq!(poll(0b11, 0xffff, &modern, true).1.count_ones(), 2);
+
+        // Outside capture, D-pad Up still drives menu navigation.
+        assert_eq!(poll(0, 0, &modern, false), (4, 0));
     }
 }

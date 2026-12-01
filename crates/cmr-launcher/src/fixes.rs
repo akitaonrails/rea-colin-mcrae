@@ -56,8 +56,10 @@ pub enum Op {
     Call(At),
 }
 
+pub const JAE: u8 = 0x3;
 pub const JE: u8 = 0x4;
 pub const JNE: u8 = 0x5;
+pub const JL: u8 = 0xc;
 const NOP: u8 = 0x90;
 
 impl Op {
@@ -170,9 +172,9 @@ pub static COMMUNITY_EU_15: FixSet = FixSet {
 };
 
 /// The fixes both EU v1.5 executables take.
-static EU_15_SHARED: [Fix; 22] = [
+static EU_15_SHARED: [Fix; 24] = [
     F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25,
-    F26, F27,
+    F26, F27, F28, F29,
 ];
 
 /// Official EU v1.5 (`0eb6ea96…`).
@@ -282,7 +284,7 @@ const F6: Fix = Fix {
 const F7_CAVE: u32 = 0x40;
 pub const F7_TABLE: u32 = 0xc0;
 const _: () = assert!(F7_CAVE >= F6_CAVE + 20 && F7_TABLE >= F7_CAVE + F7_CODE_LEN);
-const F7_CODE_LEN: u32 = 93;
+const F7_CODE_LEN: u32 = 102;
 /// `F7_TABLE` bits: use the Z axis (a pad's combined triggers) and the R
 /// axis (a pad's right stick, up/down) for throttle and brake.
 pub const AXIS_Z: u32 = 1;
@@ -295,7 +297,9 @@ pub const AXIS_R: u32 = 2;
 /// centre, for axes the launcher enabled for that joystick (only axes that
 /// exist and rest at centre, so wheel pedals are never picked up). Up on
 /// the right stick and R2 read low like left-stick up, so they accelerate;
-/// down and L2 brake. Menus still follow the left stick.
+/// down and L2 brake. Menus still follow the left stick, and Button Setup's
+/// capture state (`[0xd90518] == 4`) reads Y alone so triggers and the right
+/// stick never bind as directions.
 const F7: Fix = Fix {
     id: "F7",
     what: "gamepads: triggers and right stick work as throttle and brake",
@@ -317,13 +321,15 @@ const F7: Fix = Fix {
             ops: &[
                 // push ebx (replaced) ; then Y/Z/R sit at esp+0x18/0x1c/0x20
                 Op::Raw(&[0x53]),
-                // mov eax,[esi+0x10] (WinMM id) ; and eax,0xf
-                Op::Raw(&[0x8b, 0x46, 0x10, 0x83, 0xe0, 0x0f]),
-                // mov edx,[eax*4+table]
-                Op::Raw(&[0x8b, 0x14, 0x85]),
-                Op::Addr(At::Cave(F7_TABLE)),
                 // mov eax,[esp+0x18] (best = Y)
                 Op::Raw(&[0x8b, 0x44, 0x24, 0x18]),
+                // cmp dword [0xd90518],4 ; je +83 (skip Z/R during Button Setup capture)
+                Op::Raw(&[0x83, 0x3d, 0x18, 0x05, 0xd9, 0x00, 0x04, 0x74, 0x53]),
+                // mov ecx,[esi+0x10] (WinMM id) ; and ecx,0xf
+                Op::Raw(&[0x8b, 0x4e, 0x10, 0x83, 0xe1, 0x0f]),
+                // mov edx,[ecx*4+table]
+                Op::Raw(&[0x8b, 0x14, 0x8d]),
+                Op::Addr(At::Cave(F7_TABLE)),
                 // lea ebx,[eax-0x8000] ; test ebx,ebx ; jns +2 ; neg ebx
                 Op::Raw(&[
                     0x8d, 0x98, 0x00, 0x80, 0xff, 0xff, 0x85, 0xdb, 0x79, 0x02, 0xf7, 0xdb,
@@ -1003,7 +1009,7 @@ const _: () = assert!(F11_READ >= F13_VIEWS + 4 * 0x50);
 /// Cave area of the 3D work stubs (0x50 apart).
 const F13_VIEWS: u32 = 0xcb0;
 const _: () = assert!(
-    F13_CALLS >= F16_RET + 4
+    F13_CALLS >= F17_SETTINGS + 12
         && F13_FUNCTIONS + 7 * 0x40 <= F13_RETS
         && F13_RETS + 13 * 4 <= F13_RECTS
 );
@@ -1133,27 +1139,15 @@ const F15: Fix = Fix {
 
 const F16_MODE: u32 = 0x540;
 const F16_PRESENT: u32 = 0x570;
-const F16_LEGAL: u32 = 0x5a0;
-const F16_RET: u32 = 0x5d0;
-const _: () = assert!(
-    F16_MODE >= 0x500 + 46
-        && F16_PRESENT >= F16_MODE + 33
-        && F16_LEGAL >= F16_PRESENT + 34
-        && F16_RET >= F16_LEGAL + 37
-);
+const _: () = assert!(F16_MODE >= 0x500 + 46 && F16_PRESENT >= F16_MODE + 33);
 
 /// The front end (intro, menus) is drawn at 640x480 and can't be drawn
 /// larger; with a race resolution it sat small in a corner of the screen.
 /// F16 sets the front end's screen mode to the race resolution while the
 /// game keeps its 640x480 sizes (`0x497db9`, the 8-bit/front-end branch of
-/// the display init, only when F10's size is filled), and replaces its
-/// `Flip` (`0x498705`) with `cmr_fe_present`, which copies the 640x480
-/// picture to the screen enlarged with sharp pixels into a centred 4:3 area.
-/// The library returns 0 (and the game flips as before) whenever the game
-/// already draws at the screen size, e.g. in races. The legal screen is
-/// copied straight to the screen without a flip, so it is presented once
-/// right after it is drawn (`FUN_004c2fb0`, called at `0x4c1e5f`). Applied
-/// with F13.
+/// the display init, only when F10's size is filled); F17's `cmr_present`
+/// then copies the 640x480 picture into a centred 4:3 area before flipping
+/// (including the legal splash screen via F29). Applied with F13.
 const F16: Fix = Fix {
     id: "F16",
     what: "intro and menus enlarged to the screen (needs cmrhooks.dll)",
@@ -1178,31 +1172,6 @@ const F16: Fix = Fix {
                 Op::Raw(&[0x8b, 0x15, 0xf4, 0x22, 0x50, 0x00, 0x3b, 0xd6]),
                 Op::Jmp(At::Image(0x0049_7dc1)),
             ],
-        },
-        // call 0x4c2fb0 (draws the legal screen) -> call the stub
-        Piece {
-            at: At::Image(0x004c_1e5f),
-            ops: &[Op::Call(At::Cave(F16_LEGAL))],
-        },
-        Piece {
-            at: At::Cave(F16_LEGAL),
-            ops: &[
-                Op::Raw(&[0x8f, 0x05]), // pop dword [ret]
-                Op::Addr(At::Cave(F16_RET)),
-                Op::Call(At::Image(0x004c_2fb0)), // its argument is still pushed (stdcall)
-                Op::Raw(&[0x60, 0xa1]),           // pushad ; mov eax,[fe_present]
-                Op::Addr(At::Cave(F13_TABLE + 12)),
-                Op::Raw(&[0x85, 0xc0, 0x74, 0x08]), // test eax,eax ; jz +8
-                Op::Raw(&[0xff, 0x35, 0x18, 0x25, 0x50, 0x00]), // push dword [0x502518] (display)
-                Op::Raw(&[0xff, 0xd0]),             // call eax
-                Op::Raw(&[0x61, 0xff, 0x35]),       // popad ; push dword [ret]
-                Op::Addr(At::Cave(F16_RET)),
-                Op::Raw(&[0xc3]), // ret
-            ],
-        },
-        Piece {
-            at: At::Cave(F16_RET),
-            ops: &[Op::Raw(&[0; 4])],
         },
     ],
 };
@@ -1392,9 +1361,7 @@ const F23: Fix = Fix {
 /// filled by the launcher.
 pub const F17_SETTINGS: u32 = 0x5e0;
 const F17_PRESENT: u32 = F16_PRESENT;
-const _: () = assert!(
-    F17_PRESENT + 39 <= F16_LEGAL && F17_SETTINGS >= F16_RET + 4 && F17_SETTINGS + 8 <= F13_CALLS
-);
+const _: () = assert!(F17_SETTINGS >= F17_PRESENT + 39 && F17_SETTINGS + 12 <= F13_CALLS);
 
 /// Every frame, menus and races, is shown by `0x498660` with `Flip`
 /// (`0x49870f`). F17 hands that moment to `cmr_present` (`cmrhooks.dll`):
@@ -1705,6 +1672,151 @@ const fn take_if_further(d8: u8) -> [u8; 24] {
 const TAKE_IF_FURTHER_Z: [u8; 24] = take_if_further(0x1c);
 const TAKE_IF_FURTHER_R: [u8; 24] = take_if_further(0x20);
 
+const F28_KEY: u32 = 0xee0;
+const F28_DIR: u32 = 0xf30;
+const F28_TICK: u32 = 0xf80;
+const F29_CAVE: u32 = 0xfa0;
+const _: () = assert!(
+    F28_KEY >= F27_CAVE_2D + 43
+        && F28_DIR >= F28_KEY + 63
+        && F28_TICK >= F28_DIR + 76
+        && F29_CAVE >= F28_TICK + 20
+);
+
+/// In-game Control Setup, Analogue Setup and Button Setup (`0xd45858`,
+/// `0xd41278`, `0xd445d0`) had four connected bugs (C3, C4):
+/// 1. Their shared settle helper `0x4ccb50` disabled `back_enable` (`push 0`
+///    at `0x4ccbc1`) and checked a sticky capture flag `0xd9050e` that
+///    `0x4cec30` never cleared after capturing a button, leaving Escape and
+///    pad Back dead on all three screens.
+/// 2. Pressing Escape inside Button Setup's capture (`[0xd90518] == 4`,
+///    `0x4cec53`) bound `VK_ESCAPE` (`0x1b`) to the driving action instead of
+///    cancelling capture.
+/// 3. Pad capture (`0x4ced37`) rejected only Left/Right (`dl & 3`), so a
+///    stick, trigger or d-pad Up/Down (`0x4`/`0x8`) bound `"UP"` or `"DOWN"`
+///    even on button slots (`4..7`: handbrake, gears, view) or when analogue
+///    throttle/brake (`0xd90522`/`0xd90523`) already owned that axis.
+/// 4. The shared per-frame callback `0x4cee30` looked up item key `0x12`
+///    without checking `-1`, polling all 16 WinMM joysticks every frame and
+///    writing to `[esi+0x30/+0x34]` on Analogue Setup and Button Setup.
+const F28: Fix = Fix {
+    id: "F28",
+    what: "in-game Control Setup and Button Setup: Escape/Back exits and clean button capture",
+    optional: false,
+    code: &[
+        // 0x4ccbaf (14B): mov ebx,1 ; cmp dword [0xd90518],4 ; je 0x4ccbcf
+        // (re-enable keys whenever not actively waiting in state 4 capture)
+        Piece {
+            at: At::Image(0x004c_cbaf),
+            ops: &[Op::Raw(&[
+                0xbb, 0x01, 0x00, 0x00, 0x00, 0x83, 0x3d, 0x18, 0x05, 0xd9, 0x00, 0x04, 0x74, 0x12,
+            ])],
+        },
+        // 0x4ccbc1 (2B): push 0 -> push 1 (`back_enable` on all 3 screens)
+        Piece {
+            at: At::Image(0x004c_cbc1),
+            ops: &[Op::Raw(&[0x6a, 0x01])],
+        },
+        // 0x4cec53 (11B): mov eax,[0xd4cd70] ; je 0x4ceda8 -> F28_KEY
+        Piece {
+            at: At::Image(0x004c_ec53),
+            ops: &[Op::Jmp(At::Cave(F28_KEY)), Op::Raw(&[NOP; 6])],
+        },
+        Piece {
+            at: At::Cave(F28_KEY),
+            ops: &[
+                // mov eax,[0xd4cd70] ; cmp eax,0x1b ; jne +35
+                Op::Raw(&[0xa1, 0x70, 0xcd, 0xd4, 0x00, 0x83, 0xf8, 0x1b, 0x75, 0x23]),
+                // Escape cancels capture: consume key, clear latch & block,
+                // restore [0xd90518] = [0xd9051c], return via 0x4cee22.
+                Op::Raw(&[
+                    0x89, 0x1d, 0x70, 0xcd, 0xd4, 0x00, // mov [0xd4cd70],ebx
+                    0x89, 0x1d, 0x4c, 0x05, 0xd9, 0x00, // mov [0xd9054c],ebx
+                    0x88, 0x1d, 0x0e, 0x05, 0xd9, 0x00, // mov [0xd9050e],bl
+                    0x8b, 0x0d, 0x1c, 0x05, 0xd9, 0x00, // mov ecx,[0xd9051c]
+                    0x89, 0x0d, 0x18, 0x05, 0xd9, 0x00, // mov [0xd90518],ecx
+                ]),
+                Op::Jmp(At::Image(0x004c_ee22)),
+                // cmp dword [0x50aaa0],1 (keyboard mode?)
+                Op::Raw(&[0x83, 0x3d, 0xa0, 0xaa, 0x50, 0x00, 0x01]),
+                Op::Jcc(JE, At::Image(0x004c_eda8)),
+                Op::Jmp(At::Image(0x004c_ec5e)),
+            ],
+        },
+        // 0x4ced37 (9B): test dl,3 ; jne 0x4cee22 -> F28_DIR
+        Piece {
+            at: At::Image(0x004c_ed37),
+            ops: &[Op::Jmp(At::Cave(F28_DIR)), Op::Raw(&[NOP; 4])],
+        },
+        Piece {
+            at: At::Cave(F28_DIR),
+            ops: &[
+                Op::Raw(&[0xf6, 0xc2, 0x03]), // test dl,3 (Left/Right)
+                Op::Jcc(JNE, At::Image(0x004c_ee22)),
+                Op::Raw(&[0xf6, 0xc2, 0x0c]), // test dl,0xc (Up/Down)
+                Op::Jcc(JE, At::Image(0x004c_ed40)),
+                // Slots 4..7 (handbrake, gears, view) never bind directions:
+                // cmp dword [0xd90508],4
+                Op::Raw(&[0x83, 0x3d, 0x08, 0x05, 0xd9, 0x00, 0x04]),
+                Op::Jcc(JAE, At::Image(0x004c_ee22)),
+                // Up (`0x4`) rejected when analogue throttle (`[0xd90522]`) is on:
+                Op::Raw(&[0xf6, 0xc2, 0x04, 0x74, 0x0d]),
+                Op::Raw(&[0x80, 0x3d, 0x22, 0x05, 0xd9, 0x00, 0x00]),
+                Op::Jcc(JNE, At::Image(0x004c_ee22)),
+                // Down (`0x8`) rejected when analogue brake (`[0xd90523]`) is on:
+                Op::Raw(&[0xf6, 0xc2, 0x08]),
+                Op::Jcc(JE, At::Image(0x004c_ed40)),
+                Op::Raw(&[0x80, 0x3d, 0x23, 0x05, 0xd9, 0x00, 0x00]),
+                Op::Jcc(JNE, At::Image(0x004c_ee22)),
+                Op::Jmp(At::Image(0x004c_ed40)),
+            ],
+        },
+        // 0x4cee41 (7B): mov edi,eax ; call 0x49d5c0 -> F28_TICK
+        Piece {
+            at: At::Image(0x004c_ee41),
+            ops: &[Op::Jmp(At::Cave(F28_TICK)), Op::Raw(&[NOP; 2])],
+        },
+        Piece {
+            at: At::Cave(F28_TICK),
+            ops: &[
+                Op::Raw(&[0x8b, 0xf8, 0x85, 0xff]), // mov edi,eax ; test edi,edi
+                Op::Jcc(JL, At::Image(0x004c_ee79)),
+                Op::Call(At::Image(0x0049_d5c0)),
+                Op::Jmp(At::Image(0x004c_ee48)),
+            ],
+        },
+    ],
+};
+
+/// `FUN_004c2fb0` (called at `0x4c1e5f` at front-end start) blits the
+/// Codemasters/legal splash into both the primary surface and the back buffer
+/// and returns without calling `0x498660` (`Flip`). On GPU-backed wined3d
+/// (Proton, Wine with GLX) and swapchain compositors (gamescope), primary
+/// surface blits without `Flip` never present a frame, leaving the splash
+/// screen black for its whole duration. F29 calls `0x498660` right after
+/// `0x4c2fb0`, which flips the back buffer directly in Original mode and
+/// enlarges + flips it when F16/F17 are active.
+const F29: Fix = Fix {
+    id: "F29",
+    what: "Codemasters/legal splash screen flips so GPU compositors (Proton, gamescope) show it",
+    optional: false,
+    code: &[
+        Piece {
+            at: At::Image(0x004c_1e5f),
+            ops: &[Op::Call(At::Cave(F29_CAVE))],
+        },
+        Piece {
+            at: At::Cave(F29_CAVE),
+            ops: &[
+                Op::Raw(&[0xff, 0x74, 0x24, 0x04]), // push dword [esp+4]
+                Op::Call(At::Image(0x004c_2fb0)),   // draws legal screen (stdcall, ret 4)
+                Op::Call(At::Image(0x0049_8660)),   // presents/flips the frame
+                Op::Raw(&[0xc2, 0x04, 0x00]),       // ret 4
+            ],
+        },
+    ],
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1728,7 +1840,7 @@ mod tests {
         let ids: Vec<_> = OFFICIAL_EU_15.all().map(|f| f.id).collect();
         let expected: Vec<_> = (1..=ids.len()).map(|i| format!("F{i}")).collect();
         assert_eq!(ids, expected);
-        assert_eq!(ids.len(), 27);
+        assert_eq!(ids.len(), 29);
     }
 
     #[test]
@@ -1835,14 +1947,19 @@ mod tests {
     fn f7_code_fits_and_reads_its_table() {
         let code = at(CAVE + F7_CAVE);
         assert_eq!(code.len() as u32, F7_CODE_LEN);
-        assert_eq!(&code[7..10], [0x8b, 0x14, 0x85]);
-        assert_eq!(code[10..14], (CAVE + F7_TABLE).to_le_bytes());
+        // Capture check (`cmp dword [0xd90518],4 ; je +83`) lands on the final jmp.
+        assert_eq!(
+            &code[5..14],
+            [0x83, 0x3d, 0x18, 0x05, 0xd9, 0x00, 0x04, 0x74, 83]
+        );
+        assert_eq!(&code[20..23], [0x8b, 0x14, 0x8d]);
+        assert_eq!(code[23..27], (CAVE + F7_TABLE).to_le_bytes());
         // Both je skip exactly one 24-byte candidate block.
-        assert_eq!(&code[30..35], [0xf6, 0xc2, 1, 0x74, 24]);
-        assert_eq!(&code[59..64], [0xf6, 0xc2, 2, 0x74, 24]);
-        assert_eq!(code[88], 0xe9);
-        let rel = u32::from_le_bytes(code[89..93].try_into().unwrap());
-        assert_eq!((CAVE + F7_CAVE + 93).wrapping_add(rel), 0x49ce74);
+        assert_eq!(&code[39..44], [0xf6, 0xc2, 1, 0x74, 24]);
+        assert_eq!(&code[68..73], [0xf6, 0xc2, 2, 0x74, 24]);
+        assert_eq!(code[97], 0xe9);
+        let rel = u32::from_le_bytes(code[98..102].try_into().unwrap());
+        assert_eq!((CAVE + F7_CAVE + 102).wrapping_add(rel), 0x49ce74);
         assert_eq!(at(0x49ce1b), [0xcf]);
         assert_eq!(at(CAVE + F7_TABLE), [0; 64]);
     }
@@ -1974,12 +2091,54 @@ mod tests {
         assert_eq!(back(&present, CAVE + F17_PRESENT), 0x498712);
         assert_eq!(at(0x498705).len(), 13);
         assert_eq!(at(0x497db9).len(), 8);
-        let legal = at(CAVE + F16_LEGAL);
-        assert_eq!(legal.len(), 37);
-        // jz +8 skips exactly the display push and the call.
-        assert_eq!(&legal[19..21], [0x74, 8]);
-        assert_eq!(&legal[21..23], [0xff, 0x35]);
-        assert_eq!(&legal[27..29], [0xff, 0xd0]);
+    }
+
+    #[test]
+    fn f28_and_f29_patch_control_setup_capture_and_legal_flip() {
+        let rel = |code: &[u8], end: usize, base: u32| {
+            let r = u32::from_le_bytes(code[end - 4..end].try_into().unwrap());
+            (base + end as u32).wrapping_add(r)
+        };
+        assert_eq!(at(0x4ccbaf).len(), 14);
+        assert_eq!(at(0x4ccbc1), [0x6a, 0x01]);
+        assert_eq!(at(0x4cec53).len(), 11);
+        assert_eq!(at(0x4ced37).len(), 9);
+        assert_eq!(at(0x4cee41).len(), 7);
+
+        let key = at(CAVE + F28_KEY);
+        assert_eq!(key.len(), 63);
+        assert_eq!(&key[8..10], [0x75, 35], "jne lands on not_esc at 45");
+        assert_eq!(rel(&key, 45, CAVE + F28_KEY), 0x4cee22);
+        assert_eq!(rel(&key, 58, CAVE + F28_KEY), 0x4ceda8);
+        assert_eq!(rel(&key, 63, CAVE + F28_KEY), 0x4cec5e);
+
+        let dir = at(CAVE + F28_DIR);
+        assert_eq!(dir.len(), 76);
+        assert_eq!(rel(&dir, 9, CAVE + F28_DIR), 0x4cee22);
+        assert_eq!(rel(&dir, 18, CAVE + F28_DIR), 0x4ced40);
+        assert_eq!(rel(&dir, 31, CAVE + F28_DIR), 0x4cee22);
+        assert_eq!(&dir[34..36], [0x74, 13], "je skips cmp + jne");
+        assert_eq!(rel(&dir, 49, CAVE + F28_DIR), 0x4cee22);
+        assert_eq!(rel(&dir, 58, CAVE + F28_DIR), 0x4ced40);
+        assert_eq!(rel(&dir, 71, CAVE + F28_DIR), 0x4cee22);
+        assert_eq!(rel(&dir, 76, CAVE + F28_DIR), 0x4ced40);
+
+        let tick = at(CAVE + F28_TICK);
+        assert_eq!(tick.len(), 20);
+        assert_eq!(rel(&tick, 10, CAVE + F28_TICK), 0x4cee79);
+        assert_eq!(rel(&tick, 15, CAVE + F28_TICK), 0x49d5c0);
+        assert_eq!(rel(&tick, 20, CAVE + F28_TICK), 0x4cee48);
+
+        let call = at(0x4c1e5f);
+        assert_eq!(call.len(), 5);
+        assert_eq!(call[0], 0xe8);
+        assert_eq!(rel(&call, 5, 0x4c1e5f), CAVE + F29_CAVE);
+        let f29 = at(CAVE + F29_CAVE);
+        assert_eq!(f29.len(), 17);
+        assert_eq!(&f29[..4], [0xff, 0x74, 0x24, 0x04]);
+        assert_eq!(rel(&f29, 9, CAVE + F29_CAVE), 0x4c2fb0);
+        assert_eq!(rel(&f29, 14, CAVE + F29_CAVE), 0x498660);
+        assert_eq!(&f29[14..], [0xc2, 0x04, 0x00]);
     }
 
     #[test]
@@ -2264,8 +2423,8 @@ mod tests {
 
         let cave = at(CAVE);
         assert_eq!(cave.len(), 22);
-        // the last piece is F27's loader stub
-        assert_eq!(OFFICIAL_EU_15.cave_size(&[]), F27_CAVE_2D + 43);
+        // the last piece is F29's splash-flip stub
+        assert_eq!(OFFICIAL_EU_15.cave_size(&[]), F29_CAVE + 17);
         let target = |off: usize, len: u32| {
             let rel = u32::from_le_bytes(
                 cave[off + len as usize - 4..off + len as usize]
@@ -2287,18 +2446,23 @@ mod tests {
     fn only_optional_fixes_can_be_skipped() {
         let skip = [
             "F6", "F7", "F10", "F11", "F12", "F13", "F14", "F16", "F17", "F18", "F19", "F20",
-            "F21", "F22", "F23", "F24", "F25", "F26", "F27", "F1",
+            "F21", "F22", "F23", "F24", "F25", "F26", "F27", "F1", "F28", "F29",
         ];
         let ids: Vec<_> = OFFICIAL_EU_15.active(&skip).map(|f| f.id).collect();
-        assert_eq!(ids, ["F1", "F2", "F3", "F4", "F5", "F8", "F9", "F15"]);
-        assert_eq!(OFFICIAL_EU_15.cave_size(&skip), F9_CAVE + 24);
+        assert_eq!(
+            ids,
+            [
+                "F1", "F2", "F3", "F4", "F5", "F8", "F9", "F15", "F28", "F29"
+            ]
+        );
+        assert_eq!(OFFICIAL_EU_15.cave_size(&skip), F29_CAVE + 17);
         assert!(
             OFFICIAL_EU_15
                 .assemble(CAVE, &skip)
                 .iter()
                 .all(|w| w.fix != "F6")
         );
-        assert_eq!(COMMUNITY_EU_15.cave_size(&skip), F9_CAVE + 24);
+        assert_eq!(COMMUNITY_EU_15.cave_size(&skip), F29_CAVE + 17);
     }
 
     #[test]
@@ -2322,5 +2486,204 @@ mod tests {
         for (x, y) in a.iter().zip(&b) {
             assert_eq!(x.bytes.len(), y.bytes.len());
         }
+    }
+
+    /// Executes the assembled 32-bit x86 stubs of F7 (`CAPTURE` axis guard)
+    /// and F28 (Escape cancel and capture direction filter) natively under
+    /// Wine (`sdk/scripts/wine-test`).
+    #[cfg(all(windows, target_arch = "x86"))]
+    #[test]
+    fn f7_and_f28_x86_stubs_execute_cleanly_under_wine() {
+        use windows_sys::Win32::System::Memory::{
+            MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualFree,
+        };
+
+        struct Rwx(*mut u8);
+        impl Drop for Rwx {
+            fn drop(&mut self) {
+                unsafe {
+                    VirtualFree(self.0.cast(), 0, MEM_RELEASE);
+                }
+            }
+        }
+
+        fn replace_u32(code: &mut [u8], from: u32, to: u32) {
+            let needle = from.to_le_bytes();
+            let repl = to.to_le_bytes();
+            let mut i = 0;
+            while i + 4 <= code.len() {
+                if code[i..i + 4] == needle {
+                    code[i..i + 4].copy_from_slice(&repl);
+                    i += 4;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+
+        fn set_rel32(code: &mut [u8], base: u32, end: usize, target: u32) {
+            let rel = target.wrapping_sub(base.wrapping_add(end as u32));
+            code[end - 4..end].copy_from_slice(&rel.to_le_bytes());
+        }
+
+        let mem = unsafe {
+            VirtualAlloc(
+                std::ptr::null(),
+                0x2000,
+                MEM_COMMIT | MEM_RESERVE,
+                PAGE_EXECUTE_READWRITE,
+            )
+        }
+        .cast::<u8>();
+        assert!(!mem.is_null(), "VirtualAlloc RWX failed");
+        let _guard = Rwx(mem);
+        let arena = unsafe { std::slice::from_raw_parts_mut(mem, 0x2000) };
+        let base = mem as usize as u32;
+
+        let mut state: u32 = 3;
+        let mut prev_state: u32 = 3;
+        let mut key: u32 = 0;
+        let mut latch: u32 = 1;
+        let mut block: u8 = 1;
+        let mut slot: u32 = 4;
+        let mut ana_accel: u8 = 1;
+        let mut ana_brake: u8 = 1;
+        let mut ctl_type: u32 = 2;
+
+        let assembled = OFFICIAL_EU_15.assemble(base, &[]);
+        for w in &assembled {
+            if !w.in_image {
+                let off = (w.address - base) as usize;
+                arena[off..off + w.bytes.len()].copy_from_slice(&w.bytes);
+            }
+        }
+        // Enable Z and R on joystick 0 in F7_TABLE.
+        arena[F7_TABLE as usize..F7_TABLE as usize + 4]
+            .copy_from_slice(&(AXIS_Z | AXIS_R).to_le_bytes());
+
+        // --- 1. F7 capture guard ---
+        let f7_land = base + 0x1100;
+        arena[0x1100..0x1106].copy_from_slice(&[0x5b, 0x83, 0xc4, 0x08, 0x5e, 0xc3]);
+        {
+            let f7 = &mut arena[F7_CAVE as usize..(F7_CAVE + F7_CODE_LEN) as usize];
+            replace_u32(f7, 0x00d9_0518, (&raw mut state) as usize as u32);
+            set_rel32(f7, base + F7_CAVE, F7_CODE_LEN as usize, f7_land);
+        }
+        // Wrapper `extern "C" fn(record, y, z, r) -> u32` at +0x1120:
+        // push esi ; mov esi,[esp+8] ; sub esp,8 ; jmp F7_CAVE
+        let f7_wrap = base + 0x1120;
+        arena[0x1120..0x112d].copy_from_slice(&[
+            0x56, 0x8b, 0x74, 0x24, 0x08, 0x83, 0xec, 0x08, 0xe9, 0, 0, 0, 0,
+        ]);
+        set_rel32(&mut arena[0x1120..0x112d], f7_wrap, 13, base + F7_CAVE);
+        let call_f7: unsafe extern "C" fn(*const u32, u32, u32, u32) -> u32 =
+            unsafe { std::mem::transmute(f7_wrap as usize) };
+        let record = [0u32; 8]; // WinMM id at +0x10 is 0
+        state = 3;
+        assert_eq!(
+            unsafe { call_f7(record.as_ptr(), 0x8000, 0x1000, 0x8000) },
+            0x1000,
+            "outside capture, trigger Z drives Y"
+        );
+        state = 4;
+        assert_eq!(
+            unsafe { call_f7(record.as_ptr(), 0x8000, 0x1000, 0x2000) },
+            0x8000,
+            "during Button Setup capture, Z and R are ignored"
+        );
+
+        // --- 2. F28_DIR capture direction filter ---
+        let accept_stub = base + 0x1200;
+        let reject_stub = base + 0x1210;
+        arena[0x1200] = 0xc3; // ret (keeps eax = 1)
+        arena[0x1210..0x1213].copy_from_slice(&[0x31, 0xc0, 0xc3]); // xor eax,eax ; ret
+        {
+            let dir = &mut arena[F28_DIR as usize..F28_DIR as usize + 76];
+            replace_u32(dir, 0x00d9_0508, (&raw mut slot) as usize as u32);
+            replace_u32(dir, 0x00d9_0522, (&raw mut ana_accel) as usize as u32);
+            replace_u32(dir, 0x00d9_0523, (&raw mut ana_brake) as usize as u32);
+            for end in [9, 31, 49, 71] {
+                set_rel32(dir, base + F28_DIR, end, reject_stub);
+            }
+            for end in [18, 58, 76] {
+                set_rel32(dir, base + F28_DIR, end, accept_stub);
+            }
+        }
+        let dir_wrap = base + 0x1220;
+        arena[0x1220..0x122e].copy_from_slice(&[
+            0x8b, 0x54, 0x24, 0x04, 0xb8, 0x01, 0x00, 0x00, 0x00, 0xe9, 0, 0, 0, 0,
+        ]);
+        set_rel32(&mut arena[0x1220..0x122e], dir_wrap, 14, base + F28_DIR);
+        let call_dir: unsafe extern "C" fn(u32) -> u32 =
+            unsafe { std::mem::transmute(dir_wrap as usize) };
+
+        slot = 4; // Handbrake: buttons accepted, all directions rejected.
+        ana_accel = 0;
+        ana_brake = 0;
+        assert_eq!(unsafe { call_dir(0x0100) }, 1);
+        assert_eq!(unsafe { call_dir(0x0004) }, 0, "UP rejected on slot >= 4");
+        assert_eq!(unsafe { call_dir(0x0008) }, 0, "DOWN rejected on slot >= 4");
+        assert_eq!(unsafe { call_dir(0x0001) }, 0, "LEFT rejected");
+
+        slot = 2; // Accelerate: UP rejected when analogue throttle is on, allowed when digital.
+        ana_accel = 1;
+        assert_eq!(unsafe { call_dir(0x0004) }, 0);
+        ana_accel = 0;
+        assert_eq!(unsafe { call_dir(0x0004) }, 1);
+
+        slot = 3; // Brake: DOWN rejected when analogue brake is on, allowed when digital.
+        ana_brake = 1;
+        assert_eq!(unsafe { call_dir(0x0008) }, 0);
+        ana_brake = 0;
+        assert_eq!(unsafe { call_dir(0x0008) }, 1);
+
+        // --- 3. F28_KEY Escape cancel ---
+        let key_exit = base + 0x1300;
+        let key_kbd = base + 0x1310;
+        let key_joy = base + 0x1320;
+        arena[0x1300..0x1304].copy_from_slice(&[0x31, 0xc0, 0x5b, 0xc3]); // 0
+        arena[0x1310..0x1317].copy_from_slice(&[0xb8, 1, 0, 0, 0, 0x5b, 0xc3]); // 1
+        arena[0x1320..0x1327].copy_from_slice(&[0xb8, 2, 0, 0, 0, 0x5b, 0xc3]); // 2
+        {
+            let k = &mut arena[F28_KEY as usize..F28_KEY as usize + 63];
+            replace_u32(k, 0x00d4_cd70, (&raw mut key) as usize as u32);
+            replace_u32(k, 0x00d9_054c, (&raw mut latch) as usize as u32);
+            replace_u32(k, 0x00d9_050e, (&raw mut block) as usize as u32);
+            replace_u32(k, 0x00d9_051c, (&raw mut prev_state) as usize as u32);
+            replace_u32(k, 0x00d9_0518, (&raw mut state) as usize as u32);
+            replace_u32(k, 0x0050_aaa0, (&raw mut ctl_type) as usize as u32);
+            set_rel32(k, base + F28_KEY, 45, key_exit);
+            set_rel32(k, base + F28_KEY, 58, key_kbd);
+            set_rel32(k, base + F28_KEY, 63, key_joy);
+        }
+        let key_wrap = base + 0x1330;
+        arena[0x1330..0x1338].copy_from_slice(&[0x53, 0x31, 0xdb, 0xe9, 0, 0, 0, 0]);
+        set_rel32(&mut arena[0x1330..0x1338], key_wrap, 8, base + F28_KEY);
+        let call_key: unsafe extern "C" fn() -> u32 =
+            unsafe { std::mem::transmute(key_wrap as usize) };
+
+        state = 4;
+        prev_state = 3;
+        key = 0x1b;
+        latch = 1;
+        block = 1;
+        ctl_type = 2;
+        assert_eq!(unsafe { call_key() }, 0, "Escape cancels capture");
+        assert_eq!((state, key, latch, block), (3, 0, 0, 0));
+
+        state = 4;
+        key = 0x20;
+        ctl_type = 2;
+        assert_eq!(
+            unsafe { call_key() },
+            2,
+            "normal key proceeds to joystick branch"
+        );
+        ctl_type = 1;
+        assert_eq!(
+            unsafe { call_key() },
+            1,
+            "keyboard mode proceeds to kbd branch"
+        );
     }
 }

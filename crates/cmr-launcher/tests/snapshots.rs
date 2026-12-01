@@ -132,17 +132,23 @@ fn looks() {
     );
 }
 
-/// `--look enhanced` from the command line gives the window's Enhanced.
+/// `--look <name>` from the command line gives the window's look for every preset.
 #[test]
 fn the_look_flag_matches_the_window() {
-    let cli = Settings::parse_args(["--look".to_string(), "enhanced".to_string()])
-        .unwrap()
-        .0;
-    let run = form::with_look(Settings::default(), cli, SCREEN);
-    assert_eq!(
-        describe(&run, &WINDOWS),
-        describe(&look(Look::Enhanced), &WINDOWS)
-    );
+    for (name, preset) in [
+        ("original", Look::Original),
+        ("enhanced", Look::Enhanced),
+        ("steam_deck", Look::SteamDeck),
+    ] {
+        let cli = Settings::parse_args(["--look".to_string(), name.to_string()])
+            .unwrap()
+            .0;
+        let run = form::with_look(Settings::default(), cli, SCREEN);
+        let win = look(preset);
+        assert_eq!(run.button_map(), win.button_map(), "{name}");
+        assert_eq!(run.rumble_word(), win.rumble_word(), "{name}");
+        assert_eq!(describe(&run, &WINDOWS), describe(&win, &WINDOWS), "{name}");
+    }
 }
 
 #[test]

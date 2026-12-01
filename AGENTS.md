@@ -29,7 +29,7 @@ the tag in `sdk/VERSION`.
 | Path | What |
 |---|---|
 | `crates/cmr-launcher/src/edition.rs` | Known `Rally.exe` builds (SHA-256), the unknown-edition refusal |
-| `crates/cmr-launcher/src/fixes.rs` | The in-memory fixes F1–F27 as byte pieces and caves, per edition |
+| `crates/cmr-launcher/src/fixes.rs` | The in-memory fixes F1–F29 as byte pieces and caves, per edition |
 | `crates/cmr-launcher/src/config.rs` | The option table `config::OPTIONS`: `launcher.cfg`, flags, `--help`, template |
 | `crates/cmr-launcher/src/plan.rs` | What a launch does: fixes off, values filled into them, registry; option tests end to end |
 | `crates/cmr-launcher/src/form.rs`, `window.rs`, `look.rs` | The settings window's state, looks and pad layouts, drawing, palette; headless window tests |

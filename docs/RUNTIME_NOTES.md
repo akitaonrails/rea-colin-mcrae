@@ -523,3 +523,56 @@ Wine's renderer and audio threads keep every core.
 Rumble: impacts arrive at 21-42 % severity; at Medium (60 %) the motors got
 12-25 %, below what a pad's motors turn at. With a 30 % minimum and a
 square-root curve the same impacts give 55-64 %. XInput accepted every send.
+
+## Control Setup, RUN JOYSTICK PANEL and Proton legal splash (2026-12-01)
+
+Disassembly of the EU v1.5 front-end menu handlers (`0x4ccb50..0x4cee90`) and
+start-up flow (`0x4c1d60..0x4c30e0`) explained three remaining quirks:
+
+1. **Control Setup / Analogue Setup / Button Setup keyboard and pad exit (C3,
+   F28):** `Analogue Setup` (`0xd41278`) has `parent = 0xd4bf80` (`Settings`)
+   on purpose because `Button Setup`'s `OK` handler (`0x4cdc30` at
+   `0x4cdd18..0x4cdd25`) writes `OK.submenu = menu.parent->parent` so
+   confirming an analogue pad's buttons returns straight to `Settings`. Escape
+   and pad Back failed on all three screens because `0x4ccb50` (`0x4ccbc1`)
+   called `0x4ba920` with `back_enable = 0` (`[esi+0x0f]`) instead of `1`, and
+   `0x4ccbaf` tested `0xd9050e` (set on entering button capture at `0x4cdc10`
+   and never cleared by `0x4cec30`). In addition, `0x4cee30` searched the
+   active menu for item key `0x12` (`RUN JOYSTICK PANEL`) and on `Analogue
+   Setup` and `Button Setup` ran `edi = -1`, probing 16 WinMM joysticks every
+   frame and writing `[esi+0x30/+0x34]`. F28 passes `back_enable = 1`, checks
+   the live capture state `[0xd90518] == 4`, cancels capture on `VK_ESCAPE`
+   (`0x1b`) at `0x4cec53` instead of binding Escape as a driving key, and
+   skips `0x4cee30` when `edi < 0`.
+2. **Button Setup capture edges (C4, F28 + F7 + F23):** `0x4cec30` at
+   `0x4ced37` only masked `dl & 3` (Left/Right), letting Up/Down (`0x4`/`0x8`)
+   from sticks, `F7` triggers or `F23` POV hat bind onto driving-button slots.
+   During `[0xd90518] == 4`, `F7` now skips Z/R folding, `cmr_pad_buttons`
+   holds POV directions off `flags` and collapses shared physical buttons
+   (such as `A = 1` in Modern layout feeding both Menu Select bit 0 and
+   Handbrake bit 4) to their highest bit while still rejecting multi-button
+   chords, and `F28` rejects direction bits on slots `4..7` and on active
+   analogue throttle (`[0xd90522]`) or brake (`[0xd90523]`) slots.
+3. **Codemasters/legal splash black under Proton and gamescope (F29):**
+   `0x4c2fb0` (called from `0x4c1e5f`) blits the legal BMP into the primary
+   and back DirectDraw surfaces and returns without calling `0x498660`
+   (`Flip`). Under GPU-backed `wined3d` (Proton, or Wine with `UseEGL = N`)
+   inside `gamescope`, DirectDraw surface writes without `Flip` never present
+   a frame. F29 calls `0x498660` right after `0x4c2fb0` across Original,
+   Enhanced and Steam Deck looks.
+
+Verified headlessly under `gamescope --backend headless` (private PipeWire
+null sink, zero leftover processes):
+
+- **Wine 11 (`f24_c3`, `--look original`):** Codemasters/legal splash
+  rendered cleanly; navigated `OPTIONS -> Settings -> Controller 1 -> Control
+  Setup -> RUN JOYSTICK PANEL` (`F24` returned immediately and moved focus to
+  `OK`, exercising C6); entered `Button Setup`, opened capture on `LEFT`,
+  pressed `Escape` (`LEFT` kept `LEFT`, capture cancelled), and pressed
+  `Escape` step by step back through `Control Setup -> Settings -> Main Menu`.
+- **GE-Proton 11-1 inside `SteamLinuxRuntime_sniper` (`proton_splash`,
+  `PROTON_USE_WOW64=1`, `--look original`):** `launcher.log` confirmed pure
+  1998 controller/rumble defaults (`F7`, `F21`, `F22`, `F23` off) with `F24`,
+  `F28` and `F29` applied; captured screenshots showed the full Codemasters
+  copyright splash (`proton_splash-splash2.png`), first-run language screen
+  and Main Menu.

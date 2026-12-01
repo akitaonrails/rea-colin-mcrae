@@ -61,13 +61,16 @@ and applied in memory, the hook library's included; each has a draft in
 | F25 | 24-bit depth buffer | **Our own** (draft C20) |
 | F26 | Fast depth test (24 → 60 fps at 4K under Wine) | **Our own** (draft C21) |
 | F27 | HD 2D art, including the native-Windows dgVoodoo2 fixes (the game's BMP row stride, the palette count of RGB textures, 8-bit twins, the 4096 texture limit, front-end surface copies, parallel composition) | **Our own** (draft C22) |
+| F28 | In-game Control Setup, Analogue Setup and Button Setup exit cleanly on Escape / Back, Escape cancels button capture, and directions stay off driving-button slots | **Our own** (draft C23) |
+| F29 | Codemasters/legal splash screen flips to the screen on GPU compositors and Proton | **Our own** (draft C24) |
 
 ## Editions
 
 | Build | Source | `Rally.exe` SHA-256 | Notes |
 |---|---|---|---|
-| Official EU v1.5 | retail CD + official update | `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a` | F1–F27 |
-| EU v1.5, community-patched | fan pack | `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb` | F6–F27 (F1–F5 already on disk) |
+| Official EU v1.5 | retail CD + official update | `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a` | F1–F29 |
+| Polish eXtra Klasyka (2003) v1.5 | CD Projekt budget release | `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb` | F1–F29 |
+| EU v1.5, community-patched | fan pack | `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb` | F6–F29 (F1–F5 already on disk) |
 
 Any other build is refused with its SHA-256 and the unknown-edition form.
 US, v1.0 and other regional builds are not known yet.

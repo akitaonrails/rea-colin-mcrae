@@ -1,7 +1,28 @@
 # Changelog
 
+What changed for players, release by release. Releases up to 0.7.0 are
+described on the GitHub releases page.
 
 ## Unreleased
+
+### Changed
+
+- Choosing the **Original (1998)** look (`--look original` or `look = original`
+  in `launcher.cfg`) now keeps the 1998 gamepad button order and turns trigger
+  and road rumble off unless you override them yourself, matching a pure 1998
+  baseline.
+
+### Fixed
+
+- In the game's own **Control Setup**, **Analogue Setup** and **Button Setup**
+  screens, pressing `Escape` or the pad's Back button now backs out step by
+  step instead of getting stuck, and pressing `Escape` while binding a control
+  cancels the prompt instead of binding the `Escape` key (`F28`).
+- Binding buttons in the game's **Button Setup** screen no longer picks up
+  stray stick, trigger or D-pad directions on driving-button slots (`F28`,
+  `F7`, `cmrhooks.dll`).
+- The Codemasters copyright screen at start-up now shows under Proton and
+  gamescope instead of staying black until the menus load (`F29`).
 
 ## [0.10.7] - 2026-11-27
 
@@ -14,11 +35,6 @@
 ### Changed
 
 - Replaced placeholder launcher icon with custom high-contrast 256×256 CMR 1/2.0 rally artwork for Windows executable and Linux AppImage shortcuts.
-
-What changed for players, release by release. Releases up to 0.7.0 are
-described on the GitHub releases page.
-
-## [Unreleased]
 
 ### Fixed
 

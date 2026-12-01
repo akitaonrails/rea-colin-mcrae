@@ -345,6 +345,41 @@ mod tests {
         assert_eq!(plan(&off, &WINDOWS).hd_set(&off, Path::new("P")), None);
     }
 
+    #[test]
+    fn original_look_applies_zero_controller_or_rumble_modernizations() {
+        let cli = Settings::parse_args(["--look".to_string(), "original".to_string()])
+            .unwrap()
+            .0;
+        let run = crate::form::with_look(Settings::default(), cli, Some((2560, 1440)));
+        assert_eq!(run.button_map(), [0; 12]);
+        assert_eq!(run.rumble_word(), 0x300);
+        let p = plan(&run, &WINDOWS);
+        for fix in ["F7", "F14", "F17", "F21", "F22", "F23"] {
+            assert!(p.skip.contains(&fix), "{fix} must be skipped: {:?}", p.skip);
+            assert!(p.fills.iter().all(|f| f.fix != fix), "{fix} filled");
+        }
+        // Even if impact rumble or gamepad_axes is explicitly enabled on top of
+        // `--look original`, button remapping stays 1998 ([0; 12]) and
+        // synthesized trigger/road feel stay off (0x300).
+        let with_rumble = crate::form::with_look(
+            settings("rumble = 60\n"),
+            Settings::parse_args([
+                "--look".to_string(),
+                "original".to_string(),
+                "--gamepad-axes".to_string(),
+                "on".to_string(),
+            ])
+            .unwrap()
+            .0,
+            Some((2560, 1440)),
+        );
+        let pr = plan(&with_rumble, &WINDOWS);
+        let f17 = pr.fills.iter().find(|f| f.fix == "F17").unwrap();
+        assert_eq!(f17.parts[0].1, le(&[0, 0, 60 | 0x300]));
+        let f23 = pr.fills.iter().find(|f| f.fix == "F23").unwrap();
+        assert_eq!(f23.parts[0].1, [0u8; 12]);
+    }
+
     /// Every game-affecting flag, end to end: `--flag value` → the same
     /// settings as its `launcher.cfg` key → a launch plan that differs from
     /// the default one (a fix on or off, a value written, the registry).

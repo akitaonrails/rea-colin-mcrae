@@ -41,10 +41,12 @@ files to download from elsewhere. The addresses are for the EU v1.5
 | C16 | F21: Triggers as separate pedals (XInput) | PCGamingWiki: Colin McRae Rally, Input settings: Controller support | THIN_APP_PLAN F21 (headless) | draft |
 | C17 | F22: Rumble on impacts and the driving feel on the trigger motors | PCGamingWiki: Colin McRae Rally, Input settings: Controller support | THIN_APP_PLAN F22 (headless); the trigger/road feel through Windows.Gaming.Input was tuned with a player over three rounds on recorded stages (native Windows 11, Xbox Elite Series 2; RUNTIME_NOTES 2026-11-03) | draft |
 | C18 | F23: Button layout and d-pad | PCGamingWiki: Colin McRae Rally, Input settings: Controller support | THIN_APP_PLAN F23 (headless) | draft |
-| C19 | F24: RUN JOYSTICK PANEL no longer freezes under Wine | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F24 (applied, not exercised in the real game) | needs verification |
+| C19 | F24: RUN JOYSTICK PANEL no longer freezes under Wine | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F24; RUNTIME_NOTES 2026-12-01 (headless gamescope: selecting RUN JOYSTICK PANEL returns immediately and moves focus to OK) | draft |
 | C20 | F25: 24-bit depth buffer | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F25 (race at 3× distance renders cleanly; the reported Greece mountains not yet confirmed) | needs verification |
 | C21 | F26: Fast depth test (24 → 60 fps at 4K under Wine) | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) / WineHQ AppDB note | THIN_APP_PLAN F26, RESEARCH R19 (60 fps at 4K, answers checked mid-race) | draft |
 | C22 | F27: HD 2D art | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F27 (1080p and 4K: HUD and menus from twins); native Windows 11 + dgVoodoo2 2.87.6: the game's 4-pixel BMP row stride, the unset palette count of RGB textures, 8-bit twins for palettized-texture devices, the 4096 texture limit and the front-end surface copies fixed (RUNTIME_NOTES 2026-11-03) | draft |
+| C23 | F28: Escape backs out of Control Setup and Button Setup, and capture ignores stray directions | PCGamingWiki: Colin McRae Rally, Input settings | THIN_APP_PLAN F28; RUNTIME_NOTES 2026-12-01 (Wine native-x86 cave tests and headless gamescope Control Setup / Button Setup run) | draft |
+| C24 | F29: Codemasters/legal splash screen shows under Proton and gamescope | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F29; RUNTIME_NOTES 2026-12-01 (headless gamescope under Wine 11 and GE-Proton 11-1 in Steam Linux Runtime sniper) | draft |
 
 ## Drafts
 
@@ -293,7 +295,7 @@ attached or linked.
   `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`, and
   the community-patched
   `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
-- **Status:** needs verification. Evidence: THIN_APP_PLAN F24 (applied, not exercised in the real game).
+- **Status:** draft. Evidence: THIN_APP_PLAN F24; RUNTIME_NOTES 2026-12-01 (headless gamescope: selecting RUN JOYSTICK PANEL returns immediately and moves focus to OK).
 
 > **RUN JOYSTICK PANEL no longer freezes under Wine.** Under Wine the controls screen's RUN JOYSTICK PANEL waits forever for a panel that never shows. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
 > when it starts the game (the files on disk are not changed): the item does nothing under Wine.
@@ -337,3 +339,31 @@ attached or linked.
 > **HD 2D art.** The 2D art made for 640×480 is enlarged with sharp pixels at high resolutions. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
 > when it starts the game (the files on disk are not changed): redrawn/upscaled twins of the game's images load beside them and are sampled smoothly (hook library; the art pack is made by `cmr-hd` from the player's own files, `docs/UPSCALING.md`).
 > Technical note: texture loader `0x499ec0`, 2D surface loader `0x499320`, blit hook `0x49e3e0` (EU v1.5).
+
+### C23: Escape backs out of Control Setup and Button Setup, and capture ignores stray directions (F28)
+
+- **Target:** PCGamingWiki: Colin McRae Rally, "Input settings".
+- **Applies to:** `Rally.exe` EU v1.5 (SHA-256
+  `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`,
+  Polish eXtra Klasyka `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb`,
+  and the community-patched
+  `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
+- **Status:** draft. Evidence: THIN_APP_PLAN F28; RUNTIME_NOTES 2026-12-01 (Wine native-x86 cave tests and headless gamescope Control Setup / Button Setup run).
+
+> **Control Setup and Button Setup exit and capture.** The in-game Control Setup, Analogue Setup and Button Setup screens ignore Escape / Back (`0x4ccb50` passes `back_enable = 0` and checks a sticky capture flag `0xd9050e` that `0x4cec30` never clears), pressing Escape while capturing a binding records `VK_ESCAPE` instead of cancelling, and Button Setup accepts Up/Down direction bits onto driving-button slots. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
+> when it starts the game (the files on disk are not changed): Escape / Back exits each screen cleanly, Escape cancels an active capture without overwriting the slot, and direction bits are kept off non-directional button slots and active analogue pedal axes.
+> Technical note: `0x4ccbaf`, `0x4ccbc1`, `0x4cec53`, `0x4ced37`, `0x4cee41` (EU v1.5).
+
+### C24: Codemasters/legal splash screen shows under Proton and gamescope (F29)
+
+- **Target:** PCGamingWiki: Colin McRae Rally, "Issues fixed (Linux)".
+- **Applies to:** `Rally.exe` EU v1.5 (SHA-256
+  `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`,
+  Polish eXtra Klasyka `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb`,
+  and the community-patched
+  `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
+- **Status:** draft. Evidence: THIN_APP_PLAN F29; RUNTIME_NOTES 2026-12-01 (headless gamescope under Wine 11 and GE-Proton 11-1 in Steam Linux Runtime sniper).
+
+> **Codemasters/legal splash screen under Proton and gamescope.** The start-up copyright screen (`0x4c2fb0`) blits straight to the DirectDraw surfaces without calling `Flip`, so GPU-backed `wined3d` under Proton and gamescope never commits the frame and shows a black screen until the menus load. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
+> when it starts the game (the files on disk are not changed): the game's present routine (`0x498660`) runs right after the splash screen is drawn.
+> Technical note: legal splash call `0x4c1e5f` (EU v1.5).

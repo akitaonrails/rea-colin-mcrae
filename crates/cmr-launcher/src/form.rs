@@ -145,6 +145,7 @@ impl Picture {
 /// (`sdk/docs/STANDARDS.md`: "Looks have a --look flag that sets all of
 /// the look's values").
 pub fn with_look(file: Settings, args: Settings, screen: Option<(u32, u32)>) -> Settings {
+    let effective = args.look.or(file.look).and_then(Look::from_key);
     let picture = |look: Option<&str>| {
         look.and_then(Look::from_key)
             .and_then(|l| l.picture(screen))
@@ -162,7 +163,15 @@ pub fn with_look(file: Settings, args: Settings, screen: Option<(u32, u32)>) -> 
             base.hd_art = folder;
         }
     }
-    base.merged(args)
+    let mut out = base.merged(args);
+    // Original 1998 leaves pad buttons and synthesized rumble feel untouched
+    // unless `launcher.cfg` or a flag explicitly chose them.
+    if effective == Some(Look::Original) {
+        out.buttons = out.buttons.or(Some(config::ORIGINAL_BUTTONS));
+        out.trigger_rumble = out.trigger_rumble.or(Some(false));
+        out.road_rumble = out.road_rumble.or(Some(false));
+    }
+    out
 }
 
 /// The pad button layouts (see `config::MODERN_BUTTONS`).
@@ -395,14 +404,28 @@ impl Form {
         }
     }
 
-    /// Picks a look; Original and Enhanced set the picture, Custom keeps
-    /// the current values to edit.
+    /// Picks a look; Original sets the 1998 picture and controls, Enhanced
+    /// and Steam Deck set theirs, Custom keeps the current values to edit.
     pub fn set_look(&mut self, look: Look, screen: Option<(u32, u32)>) {
         self.look = look;
         match look {
-            Look::Original => self.picture = Picture::ORIGINAL,
-            Look::Enhanced => self.picture = Picture::enhanced(screen),
-            Look::SteamDeck => self.picture = Picture::STEAM_DECK,
+            Look::Original => {
+                self.picture = Picture::ORIGINAL;
+                self.set_layout(Layout::Original);
+                self.trigger_rumble = false;
+                self.road_rumble = false;
+            }
+            Look::Enhanced | Look::SteamDeck => {
+                self.picture = match look {
+                    Look::Enhanced => Picture::enhanced(screen),
+                    _ => Picture::STEAM_DECK,
+                };
+                if self.layout == Layout::Original {
+                    self.set_layout(Layout::Modern);
+                }
+                self.trigger_rumble = true;
+                self.road_rumble = true;
+            }
             Look::Custom => {}
         }
     }
@@ -499,15 +522,76 @@ mod tests {
         // The window: picking Original saves the pedals off, Enhanced on.
         let mut f = form("");
         f.set_look(Look::Original, SCREEN);
-        assert_eq!(
-            Settings::parse_file(&f.save("")).0.gamepad_axes,
-            Some(false)
-        );
+        let orig = Settings::parse_file(&f.save("")).0;
+        assert_eq!(orig.gamepad_axes, Some(false));
+        assert_eq!(orig.buttons, Some(config::ORIGINAL_BUTTONS));
+        assert_eq!(orig.trigger_rumble, Some(false));
+        assert_eq!(orig.road_rumble, Some(false));
         f.set_look(Look::Enhanced, SCREEN);
-        assert_ne!(
-            Settings::parse_file(&f.save("")).0.gamepad_axes,
-            Some(false)
+        let enh = Settings::parse_file(&f.save("")).0;
+        assert_ne!(enh.gamepad_axes, Some(false));
+        assert_eq!(enh.buttons, None);
+        assert_ne!(enh.trigger_rumble, Some(false));
+        assert_ne!(enh.road_rumble, Some(false));
+    }
+
+    #[test]
+    fn original_look_defaults_to_pure_1998_controls_unless_overridden() {
+        let file = |t: &str| Settings::parse_file(t).0;
+        let cli = |a: &[&str]| {
+            Settings::parse_args(a.iter().map(|s| s.to_string()))
+                .unwrap()
+                .0
+        };
+        for s in [
+            with_look(file("look = original\n"), Settings::default(), SCREEN),
+            with_look(Settings::default(), cli(&["--look", "original"]), SCREEN),
+            with_look(
+                file("resolution = 1920x1080\nrumble = 60\n"),
+                cli(&["--look", "original"]),
+                SCREEN,
+            ),
+        ] {
+            assert_eq!(s.gamepad_axes, Some(false));
+            assert_eq!(s.buttons, Some(config::ORIGINAL_BUTTONS));
+            assert_eq!(s.button_map(), [0; 12]);
+            assert_eq!(s.trigger_rumble, Some(false));
+            assert_eq!(s.road_rumble, Some(false));
+        }
+        // Explicit overrides in launcher.cfg or CLI flags still win.
+        let cfg_override = with_look(
+            file("look = original\nbuttons = modern\ntrigger_rumble = on\nroad_rumble = on\n"),
+            Settings::default(),
+            SCREEN,
         );
+        assert_eq!(cfg_override.buttons, Some(config::MODERN_BUTTONS));
+        assert_eq!(cfg_override.trigger_rumble, Some(true));
+        assert_eq!(cfg_override.road_rumble, Some(true));
+
+        let file_kept = with_look(
+            file("buttons = 3,2,1,4,5,6,7,8\ntrigger_rumble = on\nroad_rumble = on\n"),
+            cli(&["--look", "original"]),
+            SCREEN,
+        );
+        assert_eq!(file_kept.buttons, Some([3, 2, 1, 4, 5, 6, 7, 8]));
+        assert_eq!(file_kept.trigger_rumble, Some(true));
+        assert_eq!(file_kept.road_rumble, Some(true));
+
+        let cli_override = with_look(
+            file("look = original\n"),
+            cli(&[
+                "--buttons",
+                "modern",
+                "--trigger-rumble",
+                "on",
+                "--road-rumble",
+                "on",
+            ]),
+            SCREEN,
+        );
+        assert_eq!(cli_override.buttons, Some(config::MODERN_BUTTONS));
+        assert_eq!(cli_override.trigger_rumble, Some(true));
+        assert_eq!(cli_override.road_rumble, Some(true));
     }
 
     /// A launcher.cfg from 0.7 with the advanced keys set by hand keeps

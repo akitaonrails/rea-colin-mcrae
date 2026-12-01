@@ -1181,20 +1181,33 @@ fn xinput() -> Option<(XInputGetState, XInputSetState)> {
     }
 }
 
+/// Control Setup's sub-state (`0xd90518`); `4` is `Button Setup` waiting for
+/// a key or pad button (`0x4cec30`).
+const CONTROL_STATE: *const u32 = 0x00d9_0518 as *const u32;
+const STATE_CAPTURE: u32 = 4;
+
 /// Where the game reads a pad's buttons (`0x49cef6`, F23): returns the
 /// buttons remapped by the player's choice (`map`, 12 bytes, see
-/// `pad::remap`) and adds the d-pad's directions to the record's flags.
+/// `pad::poll`) and adds the d-pad's directions to the record's flags
+/// outside `Button Setup` capture.
 #[unsafe(no_mangle)]
 pub extern "stdcall" fn cmr_pad_buttons(info: *const u32, record: *mut u32, map: *const u8) -> u32 {
     // SAFETY: the game's JOYINFOEX (buttons at +0x20, POV at +0x28), its
-    // device record (flags at +4) and the launcher's 12-byte map.
+    // device record (flags at +4), its control-setup state and the
+    // launcher's 12-byte map.
     unsafe {
         let buttons = *info.add(8);
         if record.is_null() || map.is_null() {
             return buttons;
         }
-        *record.add(1) |= crate::pad::pov_directions(*info.add(10));
-        crate::pad::remap(buttons, &*(map as *const [u8; crate::pad::GAME_BUTTONS]))
+        let (dirs, mapped) = crate::pad::poll(
+            buttons,
+            *info.add(10),
+            &*(map as *const [u8; crate::pad::GAME_BUTTONS]),
+            *CONTROL_STATE == STATE_CAPTURE,
+        );
+        *record.add(1) |= dirs;
+        mapped
     }
 }
 
