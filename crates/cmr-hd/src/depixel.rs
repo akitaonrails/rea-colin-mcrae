@@ -82,6 +82,7 @@ const C: f64 = 1.0 - R;
 const TOL: f64 = 0.0001;
 const BRACKET_SEARCH_A: f64 = 0.1;
 const BRACKET_SEARCH_B: f64 = -0.1;
+#[allow(clippy::approx_constant)]
 const GOLD: f64 = 1.618034;
 const GLIMIT: f64 = 10.0;
 const TINY: f64 = 0.000000001;

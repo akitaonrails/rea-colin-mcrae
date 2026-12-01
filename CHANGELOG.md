@@ -5,6 +5,26 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.12.8`.
+
+### Fixed
+
+- On Windows 10 and 11 with desktop scaling above 100% (such as 150%–300% on
+  1440p and 4K displays), the intro and menus no longer sit inside a small
+  box in the top-left corner while 3D stages fill the screen ([#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7),
+  [#9](https://github.com/akitaonrails/rea-colin-mcrae/issues/9)): the
+  launcher sets `~ HIGHDPIAWARE` on the runtime copy of `Rally.exe` unless
+  you chose a compatibility mode yourself, and `cmrhooks.dll` enables native
+  Per-Monitor-V2 DPI awareness at the start of `WinMain` before the game
+  queries `GetSystemMetrics` and creates its window.
+- On Windows 10 systems where Windows' Application Compatibility shim engine
+  (`ShimEng`) overwrote `Rally.exe`'s registry IAT slots after
+  `DLL_PROCESS_ATTACH`, `cmrhooks.dll` now re-applies its `HKCU` registry
+  redirect at the start of `WinMain` (`F15`) before the game opens its
+  `Codemasters\Rally\1.00` key ([#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7)).
+
 ## [0.11.0] - 2026-12-01
 
 ### Changed

@@ -731,7 +731,7 @@ const F12: Fix = Fix {
 /// entry makes its stub do nothing, so the game runs as without F13.
 pub const F13_TABLE: u32 = 0x250;
 /// The exports F13's table holds, in order (`slot::*` are their offsets).
-pub const F13_EXPORTS: [&str; 20] = [
+pub const F13_EXPORTS: [&str; 21] = [
     "cmr_hud_begin",
     "cmr_hud_end",
     "cmr_hud_rects",
@@ -752,6 +752,7 @@ pub const F13_EXPORTS: [&str; 20] = [
     "cmr_depth_visible",
     "cmr_hd_load",
     "cmr_hd_load_2d",
+    "cmr_startup",
 ];
 /// The table's size in bytes (one address per export).
 const F13_TABLE_LEN: usize = 4 * F13_EXPORTS.len();
@@ -778,6 +779,7 @@ mod slot {
     pub const DEPTH_VISIBLE: u32 = 68;
     pub const HD_LOAD: u32 = 72;
     pub const HD_LOAD_2D: u32 = 76;
+    pub const STARTUP: u32 = 80;
 }
 
 /// With a race resolution the game never had (F10), the in-race 2D (HUD,
@@ -1120,21 +1122,34 @@ const F14: Fix = Fix {
 /// priority and busy-waits one second of `QueryPerformanceCounter` while
 /// counting `rdtsc` cycles in 32 bits, retrying whenever that count wraps.
 /// On CPUs above ~2 GHz it wraps in under a second, so the check repeats
-/// for several seconds, and the game calls it three times (start-up, the
-/// default detail settings at `0x4b999c`, the exit-time profiler) — the long
-/// black/legal screen at start and a slow quit. Its result (Hz, a multiple
-/// of 10^6) is only compared with 198 MHz for the default detail level and
-/// printed by the profiler. F15 returns 1 GHz at once: a fast CPU, which is
-/// what the original measured on the hardware it was made for.
+/// for several seconds, and the game calls it three times (start-up at
+/// `0x49db56` in `WinMain`, the default detail settings at `0x4b999c`, the
+/// exit-time profiler) — the long black/legal screen at start and a slow
+/// quit. Its result (Hz, a multiple of 10^6) is only compared with 198 MHz
+/// for the default detail level and printed by the profiler. F15 calls
+/// `cmr_startup` when present (inside `WinMain` after `ShimEng`'s IAT pass
+/// and before `RegOpenKeyExA` or `CreateWindowExA`: #7, #9) and returns
+/// 1 GHz at once.
 const F15: Fix = Fix {
     id: "F15",
-    what: "no multi-second CPU clock check at start (and at exit)",
+    what: "no multi-second CPU clock check at start (and early WinMain hook/DPI setup)",
     optional: false,
-    code: &[Piece {
-        at: At::Image(0x004a_d240),
-        // mov eax,1000000000 ; ret
-        ops: &[Op::Raw(&[0xb8, 0x00, 0xca, 0x9a, 0x3b, 0xc3])],
-    }],
+    code: &[
+        Piece {
+            at: At::Image(0x004a_d240),
+            ops: &[Op::Jmp(At::Cave(F15_CAVE)), Op::Raw(&[NOP])],
+        },
+        Piece {
+            at: At::Cave(F15_CAVE),
+            ops: &[
+                Op::Raw(&[0x51, 0x52, 0xa1]), // push ecx ; push edx ; mov eax,[startup]
+                Op::Addr(At::Cave(F13_TABLE + slot::STARTUP)),
+                Op::Raw(&[0x85, 0xc0, 0x74, 0x02, 0xff, 0xd0]), // test eax,eax ; jz +2 ; call eax
+                Op::Raw(&[0x5a, 0x59]),                         // pop edx ; pop ecx
+                Op::Raw(&[0xb8, 0x00, 0xca, 0x9a, 0x3b, 0xc3]), // mov eax,1000000000 ; ret
+            ],
+        },
+    ],
 };
 
 const F16_MODE: u32 = 0x540;
@@ -1676,11 +1691,13 @@ const F28_KEY: u32 = 0xee0;
 const F28_DIR: u32 = 0xf30;
 const F28_TICK: u32 = 0xf80;
 const F29_CAVE: u32 = 0xfa0;
+const F15_CAVE: u32 = 0xfc0;
 const _: () = assert!(
     F28_KEY >= F27_CAVE_2D + 43
         && F28_DIR >= F28_KEY + 63
         && F28_TICK >= F28_DIR + 76
         && F29_CAVE >= F28_TICK + 20
+        && F15_CAVE >= F29_CAVE + 17
 );
 
 /// In-game Control Setup, Analogue Setup and Button Setup (`0xd45858`,
@@ -2406,7 +2423,23 @@ mod tests {
         assert_eq!(at(0x497cef), [0x10]);
         assert_eq!(at(0x49dcb0), [0x31, 0xc0, 0xc3]);
         assert_eq!(at(0x4ae590), [0xc2, 0x04, 0x00]);
-        assert_eq!(at(0x4ad240), [0xb8, 0x00, 0xca, 0x9a, 0x3b, 0xc3]);
+        let f15_site = at(0x4ad240);
+        assert_eq!(f15_site.len(), 6);
+        assert_eq!(f15_site[0], 0xe9);
+        assert_eq!(
+            u32::from_le_bytes(f15_site[1..5].try_into().unwrap()),
+            (CAVE + F15_CAVE).wrapping_sub(0x4ad245)
+        );
+        assert_eq!(f15_site[5], 0x90);
+        let f15 = at(CAVE + F15_CAVE);
+        assert_eq!(f15.len(), 21);
+        assert_eq!(&f15[0..3], [0x51, 0x52, 0xa1]);
+        assert_eq!(f15[3..7], (CAVE + F13_TABLE + slot::STARTUP).to_le_bytes());
+        assert_eq!(&f15[7..13], [0x85, 0xc0, 0x74, 0x02, 0xff, 0xd0]);
+        assert_eq!(
+            &f15[13..21],
+            [0x5a, 0x59, 0xb8, 0x00, 0xca, 0x9a, 0x3b, 0xc3]
+        );
     }
 
     #[test]
@@ -2423,8 +2456,8 @@ mod tests {
 
         let cave = at(CAVE);
         assert_eq!(cave.len(), 22);
-        // the last piece is F29's splash-flip stub
-        assert_eq!(OFFICIAL_EU_15.cave_size(&[]), F29_CAVE + 17);
+        // the last piece is F15's startup + clock stub
+        assert_eq!(OFFICIAL_EU_15.cave_size(&[]), F15_CAVE + 21);
         let target = |off: usize, len: u32| {
             let rel = u32::from_le_bytes(
                 cave[off + len as usize - 4..off + len as usize]
@@ -2455,14 +2488,14 @@ mod tests {
                 "F1", "F2", "F3", "F4", "F5", "F8", "F9", "F15", "F28", "F29"
             ]
         );
-        assert_eq!(OFFICIAL_EU_15.cave_size(&skip), F29_CAVE + 17);
+        assert_eq!(OFFICIAL_EU_15.cave_size(&skip), F15_CAVE + 21);
         assert!(
             OFFICIAL_EU_15
                 .assemble(CAVE, &skip)
                 .iter()
                 .all(|w| w.fix != "F6")
         );
-        assert_eq!(COMMUNITY_EU_15.cave_size(&skip), F29_CAVE + 17);
+        assert_eq!(COMMUNITY_EU_15.cave_size(&skip), F15_CAVE + 21);
     }
 
     #[test]
@@ -2685,5 +2718,25 @@ mod tests {
             1,
             "keyboard mode proceeds to kbd branch"
         );
+
+        // --- 4. F15_CAVE startup call + 1 GHz return ---
+        static STARTUP_CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        extern "stdcall" fn fake_startup() {
+            STARTUP_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        let call_f15: unsafe extern "C" fn() -> u32 =
+            unsafe { std::mem::transmute((base + F15_CAVE) as usize) };
+        STARTUP_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            unsafe { call_f15() },
+            1_000_000_000,
+            "null startup slot returns 1 GHz"
+        );
+        assert_eq!(STARTUP_CALLS.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let slot_off = (F13_TABLE + slot::STARTUP) as usize;
+        arena[slot_off..slot_off + 4]
+            .copy_from_slice(&(fake_startup as usize as u32).to_le_bytes());
+        assert_eq!(unsafe { call_f15() }, 1_000_000_000);
+        assert_eq!(STARTUP_CALLS.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }

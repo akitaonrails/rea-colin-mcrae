@@ -413,17 +413,24 @@ mod app {
         // always exists: F9).
         let reads = Reads::of(plan.hooks);
         registry::write(reads, plan.registry(&root))?;
-        // The GPU, not software rendering, and the faster of two GPUs.
-        let gpu = if wine {
-            gpu::prefer_glx().map(|w| w.then_some("Wine: OpenGL through GLX (UseEGL=N)"))
-        } else {
-            gpu::prefer_fast_gpu(&rt.join(EXE))
+        // On native Windows pick the faster of two GPUs and mark Rally.exe
+        // high-DPI aware (#7, #9).
+        if !wine {
+            let exe = rt.join(EXE);
+            match gpu::prefer_fast_gpu(&exe)
                 .map(|w| w.then_some("Windows: high-performance GPU for the game"))
-        };
-        match gpu {
-            Ok(Some(what)) => log_line(what),
-            Ok(None) => {}
-            Err(e) => log_line(&format!("warning: {e}")),
+            {
+                Ok(Some(what)) => log_line(what),
+                Ok(None) => {}
+                Err(e) => log_line(&format!("warning: {e}")),
+            }
+            match gpu::prefer_high_dpi(&exe)
+                .map(|w| w.then_some("Windows: high-DPI mode for the game (~ HIGHDPIAWARE)"))
+            {
+                Ok(Some(what)) => log_line(what),
+                Ok(None) => {}
+                Err(e) => log_line(&format!("warning: {e}")),
+            }
         }
         log_line(&format!(
             "registry written and read back: {}; wine: {wine}",

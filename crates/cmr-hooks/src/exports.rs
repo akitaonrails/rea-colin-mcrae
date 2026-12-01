@@ -68,6 +68,7 @@ unsafe extern "system" {
     fn QueryPerformanceFrequency(freq: *mut i64) -> i32;
     fn Sleep(ms: u32);
     fn LoadLibraryA(name: *const u8) -> *mut u8;
+    fn GetModuleHandleA(name: *const u8) -> *mut u8;
     fn GetEnvironmentVariableA(name: *const u8, buf: *mut u8, size: u32) -> u32;
     fn CreateFileA(
         name: *const u8,
@@ -2281,6 +2282,63 @@ pub fn attach() {
                 *IAT_CREATE = dplay_create as *const () as usize;
             }
             let _ = VirtualProtect(IAT_ENUM.cast(), 8, old, &mut old);
+        }
+    }
+}
+
+static STARTUP_DONE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// True under Wine or Proton (`ntdll!wine_get_version`); there the Linux
+/// display setup owns DPI scaling and is left alone.
+unsafe fn is_wine() -> bool {
+    unsafe {
+        let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
+        !ntdll.is_null() && !GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_null()
+    }
+}
+
+/// Marks the process DPI-aware on native Windows before `GetSystemMetrics`
+/// and `CreateWindowExA` (`0x4987b0`), so >100% desktop scaling does not
+/// shrink the front end into a virtualized top-left box (#7, #9).
+unsafe fn enable_high_dpi() {
+    type SetContext = unsafe extern "system" fn(isize) -> i32;
+    type SetAware = unsafe extern "system" fn() -> i32;
+    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
+    unsafe {
+        let user32 = LoadLibraryA(c"user32.dll".as_ptr().cast());
+        if user32.is_null() {
+            return;
+        }
+        let ctx = GetProcAddress(user32, c"SetProcessDpiAwarenessContext".as_ptr().cast());
+        if !ctx.is_null() {
+            let set_ctx: SetContext = core::mem::transmute(ctx);
+            if set_ctx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) != 0 {
+                return;
+            }
+        }
+        let aware = GetProcAddress(user32, c"SetProcessDPIAware".as_ptr().cast());
+        if !aware.is_null() {
+            let set_aware: SetAware = core::mem::transmute(aware);
+            let _ = set_aware();
+        }
+    }
+}
+
+/// Called once from `F15` (`0x4ad240`, early in `WinMain` after Windows'
+/// `ShimEng` post-attach IAT pass and before `RegOpenKeyExA` at `0x4c2d40`
+/// or `GetSystemMetrics` / `CreateWindowExA` at `0x4987b0`): re-applies
+/// `hook_registry` if a compatibility shim overwrote the IAT slots, and
+/// turns on native high-DPI awareness on Windows (#7, #9).
+#[unsafe(no_mangle)]
+pub extern "stdcall" fn cmr_startup() {
+    if STARTUP_DONE.swap(true, core::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    hook_registry();
+    // SAFETY: early in WinMain on the main thread before any window exists.
+    unsafe {
+        if !is_wine() {
+            enable_high_dpi();
         }
     }
 }

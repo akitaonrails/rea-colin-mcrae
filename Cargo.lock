@@ -1952,21 +1952,21 @@ checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "rea-launcher"
-version = "0.4.4"
-source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.4.4#18514e05c5717290583130bfeeacf670343c2fe5"
+version = "0.12.8"
+source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.8#1c926a5045ed36d03356fa70ed93375bb6f356af"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
 name = "rea-launcher-build"
-version = "0.4.4"
-source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.4.4#18514e05c5717290583130bfeeacf670343c2fe5"
+version = "0.12.8"
+source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.8#1c926a5045ed36d03356fa70ed93375bb6f356af"
 
 [[package]]
 name = "rea-launcher-ui"
-version = "0.4.4"
-source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.4.4#18514e05c5717290583130bfeeacf670343c2fe5"
+version = "0.12.8"
+source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.8#1c926a5045ed36d03356fa70ed93375bb6f356af"
 dependencies = [
  "eframe",
  "egui_kittest",
@@ -1977,8 +1977,8 @@ dependencies = [
 
 [[package]]
 name = "rea-launcher-win32"
-version = "0.4.4"
-source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.4.4#18514e05c5717290583130bfeeacf670343c2fe5"
+version = "0.12.8"
+source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.8#1c926a5045ed36d03356fa70ed93375bb6f356af"
 dependencies = [
  "rea-launcher",
  "windows-sys 0.61.2",
