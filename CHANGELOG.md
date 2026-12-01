@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.11.0] - 2026-12-01
+
 ### Changed
 
 - Choosing the **Original (1998)** look (`--look original` or `look = original`
