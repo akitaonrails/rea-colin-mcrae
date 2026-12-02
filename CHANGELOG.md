@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.11.2] - 2026-12-02
+
 ### Changed
 
 - Updated `rea-launcher-sdk` to `v0.12.9`.
