@@ -224,15 +224,16 @@ mod app {
                 Err(why) => Err(why.as_str()),
             };
             // The player reporting a problem needs the exact executable's
-            // SHA-256: log it as soon as the window opens, before Play.
-            if let Ok(Some(text)) = text {
-                let (saved, _) = Settings::parse_file(text);
-                if let Some(game) = saved.game.as_ref()
-                    && let Some(line) =
-                        cmr_launcher::window::describe_game(&game.display().to_string())
-                {
-                    log_line(&line);
-                }
+            // SHA-256: log it as soon as the window opens, before Play, and
+            // on close if they picked a folder without pressing Play (#10).
+            let saved_game = match text {
+                Ok(Some(text)) => Settings::parse_file(text).0.game,
+                _ => None,
+            };
+            if let Some(game) = saved_game.as_ref()
+                && let Some(line) = cmr_launcher::window::describe_game(&game.display().to_string())
+            {
+                log_line(&line);
             }
             match ui::show(&settings_path, text, &template, linux) {
                 Ok(ui::Outcome::Play) => {
@@ -241,7 +242,12 @@ mod app {
                         return Ok(0);
                     }
                 }
-                Ok(ui::Outcome::Closed) => {
+                Ok(ui::Outcome::Closed { game }) => {
+                    if let Some(line) =
+                        cmr_launcher::window::describe_game_if_changed(saved_game.as_deref(), &game)
+                    {
+                        log_line(&line);
+                    }
                     log_line("settings window: closed");
                     return Ok(if settings_only { WINDOW_CLOSED } else { 0 });
                 }

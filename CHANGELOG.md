@@ -5,6 +5,23 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.12.9`.
+
+### Fixed
+
+- On Windows 10 and 11 setups where `dgVoodoo.conf`'s `FullscreenAttributes = fake`
+  left the game inside a 640×480 window in the top-left corner (such as
+  dual-monitor *Extend these displays* or non-60 Hz desktop modes, [#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7)),
+  the generated `dgVoodoo.conf` now uses normal fullscreen (`FullscreenAttributes`
+  unset) while keeping vsync and hiding the watermark, and advertises the chosen
+  race resolution through `[DirectXExt] ExtraEnumeratedResolutions` so DirectDraw
+  always finds it.
+- When you pick an unrecognised `Rally.exe` in the settings window and close the
+  window without pressing Play, `launcher.log` now records the executable's byte
+  size and full 64-character SHA-256 ([#10](https://github.com/akitaonrails/rea-colin-mcrae/issues/10)).
+
 ## [0.11.1] - 2026-12-01
 
 ### Changed

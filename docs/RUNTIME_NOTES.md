@@ -4,6 +4,18 @@ Observations from running the user's own game. Each entry: date, setup, what
 was seen. Static facts live in the parked reconstruction's documents (kept outside this repository) and local notes.
 
 
+## 2026-12-02: issue #7 follow-up, `FullscreenAttributes = fake` on dual-monitor / 64 Hz Windows 10
+
+Issue #7's reporter tested four configurations on Windows 10 (Radeon Vega 56,
+dual monitors in *Extend these displays*, primary 1920x1080 at 64 Hz, desktop
+scaling 100%, launcher 0.10.6 → 0.11.1):
+
+1. `ScalingMode = stretched_ar` + `FullscreenAttributes = fake` (0.10.6): 640x480 white box at top-left.
+2. No `ScalingMode` + `FullscreenAttributes = fake` (0.10.7, 0.11.1): 640x480 white box at top-left (`0x49893a` startup crash resolved by 0.11.1's `F15` `cmr_startup` registry redirect; clean exit 0).
+3. Player's hand-edited `dgVoodoo.conf` with `FullscreenAttributes = empty`: dgVoodoo2 2.87.6 rejects `"empty"` as an unknown enum token and falls back to its built-in defaults (`FullscreenAttributes =` unset and no `ScalingMode`), which rendered the full 1920x1080 3D race (with dgVoodoo's default watermark and `ForceVerticalSync = false` tearing).
+
+That isolates `FullscreenAttributes = fake` as the second independent trigger of the 640x480 top-left window on native Windows (alongside `ScalingMode = stretched_ar`): fake fullscreen keeps the desktop mode without switching display modes, leaving DirectDraw clipped to the initial 640x480 window on multi-monitor / 64 Hz setups. `dgvoodoo::conf` now omits `FullscreenAttributes = fake` on native Windows (matching `rea-colin-mcrae-4`) while keeping `ForceVerticalSync` and `dgVoodooWatermark = false`, and writes `[DirectXExt] ExtraEnumeratedResolutions = WxH` when a race resolution is set so `F10`/`F16`'s `SetDisplayMode` always finds the chosen resolution. Verified accepted by dgVoodoo2 2.87.6's `DDraw.dll` under headless Wine (`ddid.exe`).
+
 ## 2026-11-19: issue #7, a small window in the top-left corner on Windows — not verified on Windows
 
 Two players' native Windows saw the game as a small window in the

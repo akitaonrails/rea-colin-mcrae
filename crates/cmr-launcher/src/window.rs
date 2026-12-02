@@ -114,9 +114,10 @@ pub fn check_game(folder: &str) -> Check {
 }
 
 /// The line `launcher.log` gets for the game folder as soon as the settings
-/// window opens: the executable, its edition (or `unknown`) and its exact
-/// SHA-256. `None` when there is nothing to identify yet (no folder, or no
-/// readable `Rally.exe`).
+/// window opens (and on close when the player picked a different folder
+/// without pressing Play): the executable, its edition (or `unknown, N bytes`)
+/// and its exact SHA-256. `None` when there is nothing to identify yet (no
+/// folder, or no readable `Rally.exe`).
 #[must_use]
 pub fn describe_game(folder: &str) -> Option<String> {
     let folder = folder.trim();
@@ -125,15 +126,26 @@ pub fn describe_game(folder: &str) -> Option<String> {
     }
     let exe = rally_exe(Path::new(folder))?;
     let bytes = std::fs::read(&exe).ok()?;
-    let name = edition::identify(&bytes)
-        .map(|e| e.name)
-        .unwrap_or("unknown");
+    let what = match edition::identify(&bytes) {
+        Ok(e) => e.name.to_string(),
+        Err(_) => format!("unknown, {} bytes", bytes.len()),
+    };
     Some(format!(
-        "game: {} ({}) [sha256 {}]",
+        "game: {} ({what}) [sha256 {}]",
         exe.display(),
-        name,
         edition::to_hex(&edition::sha256(&bytes))
     ))
+}
+
+/// Logs `current` on window close only when it differs from the `before`
+/// folder that was already described when the window opened.
+#[must_use]
+pub fn describe_game_if_changed(before: Option<&Path>, current: &str) -> Option<String> {
+    let current = current.trim();
+    if before.is_some_and(|p| p.display().to_string().trim() == current) {
+        return None;
+    }
+    describe_game(current)
 }
 
 /// Everything the window shows and edits.
@@ -1066,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn the_log_line_names_the_edition_and_sha256() {
+    fn the_log_line_names_the_edition_size_and_sha256() {
         let dir = temp("describe");
         assert_eq!(describe_game(""), None);
         assert_eq!(
@@ -1077,11 +1089,23 @@ mod tests {
         std::fs::write(dir.join("Rally.exe"), b"not a known build").unwrap();
         let line = describe_game(dir.to_str().unwrap()).unwrap();
         assert!(line.contains("Rally.exe"), "{line}");
-        assert!(line.contains("(unknown)"), "{line}");
+        assert!(line.contains("(unknown, 17 bytes)"), "{line}");
         assert!(
             line.contains(&edition::to_hex(&edition::sha256(b"not a known build"))),
             "{line}"
         );
+        // Issue #10: when the player picks an unknown folder in the window and
+        // closes without pressing Play, launcher.log still records its digest
+        // without duplicating a folder already logged on open.
+        assert_eq!(
+            describe_game_if_changed(Some(&dir), dir.to_str().unwrap()),
+            None
+        );
+        assert_eq!(
+            describe_game_if_changed(None, dir.to_str().unwrap()),
+            Some(line)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

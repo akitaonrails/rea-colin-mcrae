@@ -21,12 +21,12 @@ use rea_launcher_win32::{dialog, display, wine, xinput};
 pub const WINDOW_TITLE: &str = cmr_launcher::instance::WINDOW_TITLE;
 
 /// How the window was left.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     /// Play pressed: the settings are saved.
     Play,
-    /// Closed without playing.
-    Closed,
+    /// Closed without playing, with whatever game folder was in the form.
+    Closed { game: String },
 }
 
 /// Shows the window over `settings_path` (its text; `None` on a first run,
@@ -40,11 +40,6 @@ pub fn show(
     template: &str,
     linux: bool,
 ) -> Result<Outcome, String> {
-    let mut outcome = Outcome::Closed;
-    // Under Wine the window is created at its final size, with Wine's own
-    // DPI scale divided out (resizing after creation breaks the surface on
-    // XWayland); on Windows it is fitted to the DPI on the first frame.
-    // The scale is read first: it makes the process DPI aware under Wine.
     let wine = wine::is_wine();
     let wine_scale = display::wine_dpi_scale();
     let screen = display::screen_size();
@@ -54,6 +49,9 @@ pub fn show(
     let state = match text {
         Ok(text) => State::new(text, linux, screen, xinput::connected()),
         Err(why) => State::unreadable(why, linux, screen, xinput::connected()),
+    };
+    let mut outcome = Outcome::Closed {
+        game: state.form.game.clone(),
     };
     let text = text.ok().flatten().unwrap_or(template).to_string();
     eframe::run_native(
@@ -135,6 +133,8 @@ impl eframe::App for Window<'_> {
         };
         if window::draw(ui, &mut self.state, self.portrait.as_ref(), &mut platform) {
             self.play(&ctx);
+        } else if let Outcome::Closed { game } = self.outcome {
+            game.clone_from(&self.state.form.game);
         }
         if ctx.input(|i| i.key_pressed(Key::Enter)) && !ctx.egui_wants_keyboard_input() {
             self.play(&ctx);

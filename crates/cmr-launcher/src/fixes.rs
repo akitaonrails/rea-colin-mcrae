@@ -2526,6 +2526,7 @@ mod tests {
     /// Wine (`sdk/scripts/wine-test`).
     #[cfg(all(windows, target_arch = "x86"))]
     #[test]
+    #[allow(unused_assignments)]
     fn f7_and_f28_x86_stubs_execute_cleanly_under_wine() {
         use windows_sys::Win32::System::Memory::{
             MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualFree,
@@ -2735,7 +2736,7 @@ mod tests {
         assert_eq!(STARTUP_CALLS.load(std::sync::atomic::Ordering::SeqCst), 0);
         let slot_off = (F13_TABLE + slot::STARTUP) as usize;
         arena[slot_off..slot_off + 4]
-            .copy_from_slice(&(fake_startup as usize as u32).to_le_bytes());
+            .copy_from_slice(&(fake_startup as *const () as usize as u32).to_le_bytes());
         assert_eq!(unsafe { call_f15() }, 1_000_000_000);
         assert_eq!(STARTUP_CALLS.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
