@@ -337,7 +337,9 @@ The launcher writes these registry entries:
 - Native Windows needs a DirectDraw wrapper: Windows' own has no Ramp
   device and the game doesn't start without one. The launcher brings
   dgVoodoo2 2.87.6 and writes its `dgVoodoo.conf` from your settings on
-  every start. To tune dgVoodoo2 yourself, put your own `dgVoodoo.conf` in
+  every start, drawing through Direct3D 11 (`OutputAPI = d3d11_fl11_0`,
+  `FastVideoMemoryAccess = true`): with Direct3D 12 a Radeon showed white
+  menus stuck in a corner (issue #7). To tune dgVoodoo2 yourself, put your own `dgVoodoo.conf` in
   the launcher's copy of the game: a file you wrote is used as it is and
   never replaced. Wine and Proton need nothing.
 - The game reads its own folder back from the registry, at most 99
