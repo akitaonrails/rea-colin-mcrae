@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use rea_launcher::wheel::dinput::Setup;
+
 use crate::config::{HdArt, Settings};
 use crate::fixes::{self, FixSet};
 use crate::{CheckedWrite, fill_data, registry};
@@ -56,6 +58,9 @@ pub struct Plan {
     pub language: String,
     /// Where the HD art comes from (F27 on).
     pub hd_art: Option<HdArt>,
+    /// The wheel layer's settings when it goes into the game (F21 on,
+    /// `wheel` not off; `crate::wheel`).
+    pub wheel: Option<Setup>,
 }
 
 fn le(values: &[u32]) -> Vec<u8> {
@@ -168,6 +173,8 @@ pub fn plan(settings: &Settings, env: &Env) -> Plan {
 
     // A fix that is off has no values to fill.
     fills.retain(|f| !skip.contains(&f.fix));
+    let wheel = crate::wheel::wanted(settings, hooks && !skip.contains(&"F21"))
+        .then(|| settings.wheel_setup());
     Plan {
         skip,
         hooks,
@@ -181,6 +188,7 @@ pub fn plan(settings: &Settings, env: &Env) -> Plan {
             .hd_art
             .clone()
             .filter(|_| hooks && settings.hd_on()),
+        wheel,
     }
 }
 
@@ -405,6 +413,10 @@ mod tests {
             ("road_rumble", "off"),
             ("buttons", "original"),
             ("close_quits", "off"),
+            ("wheel", "off"),
+            ("wheel_invert_throttle", "on"),
+            ("wheel_invert_brake", "on"),
+            ("wheel_log", "on"),
         ];
         for row in spec::active(OPTIONS) {
             let tested = cases.iter().any(|(k, _)| *k == row.key);

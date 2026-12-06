@@ -17,6 +17,8 @@ use rea_launcher_ui::theme::{body, decal};
 use rea_launcher_ui::widgets::{self, CaptionStyle, Chip, Crop, LookCard};
 use rea_launcher_ui::window::Layout;
 
+use rea_launcher::wheel::dinput::Mode;
+
 use crate::config::{self, Scaler, Settings, TextureFilter};
 use crate::edition;
 use crate::form::{self, Form, Layout as Buttons, Look, Picture};
@@ -622,6 +624,26 @@ fn controls_tab(ui: &mut egui::Ui, state: &mut State, platform: &mut Platform<'_
     widgets::note(ui, &pads);
     ui.add_space(12.0);
     pad_buttons(ui, state);
+    ui.add_space(12.0);
+    wheel_rows(ui, state);
+}
+
+/// The wheel's pedals through the SDK's wheel layer (issue #11): the game
+/// steers with the wheel itself, so only the pedals have settings here.
+fn wheel_rows(ui: &mut egui::Ui, state: &mut State) {
+    widgets::heading(ui, "Wheel");
+    ui.add_space(6.0);
+    if let Some(mode) = spec_choice(ui, "wheel", state.form.wheel.key()) {
+        state.form.wheel = Mode::parse(&mode).unwrap_or(state.form.wheel);
+    }
+    let throttle = toggle_text(state.form.wheel_invert_throttle);
+    if let Some(on) = spec_choice(ui, "wheel_invert_throttle", throttle) {
+        state.form.wheel_invert_throttle = on == "on";
+    }
+    let brake = toggle_text(state.form.wheel_invert_brake);
+    if let Some(on) = spec_choice(ui, "wheel_invert_brake", brake) {
+        state.form.wheel_invert_brake = on == "on";
+    }
 }
 
 /// The pad layout cards and a row per action (the Controls tab's second
@@ -902,6 +924,36 @@ mod tests {
         // A language set in the file is kept by Play.
         let ui = open(Some("language = GERMAN\n"), false);
         assert_eq!(saved(&ui).language.as_deref(), Some("GERMAN"));
+    }
+
+    #[test]
+    fn the_wheel_rows_save_in_launcher_cfg() {
+        // Issue #11: the wheel's pedals, auto unless set.
+        let mut ui = open(Some(""), false);
+        tab(&mut ui, "Controls");
+        assert_eq!(saved(&ui).wheel, None);
+        press(&mut ui, Role::RadioButton, "On");
+        assert_eq!(saved(&ui).wheel, Some(Mode::On));
+        for switch in ["Invert throttle", "Invert brake"] {
+            press(&mut ui, Role::Switch, switch);
+        }
+        let s = saved(&ui);
+        assert_eq!(
+            (s.wheel_invert_throttle, s.wheel_invert_brake),
+            (Some(true), Some(true))
+        );
+        assert!(s.wheel_setup().wheel.invert_accel && s.wheel_setup().wheel.invert_brake);
+        press(&mut ui, Role::RadioButton, "Auto");
+        assert_eq!(saved(&ui).wheel, None, "auto is the default: not written");
+        // A file's choice is shown and kept.
+        let ui = open(
+            Some(
+                "wheel = off
+",
+            ),
+            false,
+        );
+        assert_eq!(saved(&ui).wheel, Some(Mode::Off));
     }
 
     #[test]

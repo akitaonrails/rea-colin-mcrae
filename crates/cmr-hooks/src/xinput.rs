@@ -5,6 +5,11 @@
 //! brake (down). Its control map still keeps the two pedals apart (`+0x304`
 //! throttle, `+0x308` brake), so the triggers read through XInput go straight
 //! into them (F21). Rumble follows the game's impacts (F22) and fades out.
+//!
+//! A wheel's pedals come the same way (issue #11): `rea_dinput.dll`, the
+//! SDK's wheel layer, reads them through DirectInput after the player's
+//! calibration (`rea_dinput_pedals`, 0..=65535 each) and [`wheel_pedal`]
+//! turns them into the game's magnitude.
 
 /// Below this a trigger reads as released (XInput's own threshold).
 pub const TRIGGER_THRESHOLD: u8 = 30;
@@ -23,6 +28,13 @@ pub fn pedal(trigger: u8) -> u32 {
     let span = 255 - u32::from(TRIGGER_THRESHOLD);
     let v = (u32::from(trigger - TRIGGER_THRESHOLD) * FULL / span).min(FULL);
     v & QUANT
+}
+
+/// A wheel pedal from `rea_dinput_pedals` (0 released ..= 65535 pressed,
+/// already calibrated and dead-zoned by the layer) as the game's analog
+/// pedal magnitude, quantized like a trigger's.
+pub fn wheel_pedal(level: u16) -> u32 {
+    (u32::from(level) * FULL / 65_535) & QUANT
 }
 
 /// The rumble level, 0.0..=1.0: set by an impact, fading with a 150 ms
@@ -121,6 +133,27 @@ mod tests {
         let half = pedal(142);
         assert!((0x7800..=0x8400).contains(&half), "{half:#x}");
         assert_eq!(half & 0x3ff, 0, "quantized like the game's own analog read");
+    }
+
+    #[test]
+    fn wheel_pedals_become_analog_pedals() {
+        assert_eq!(wheel_pedal(0), 0);
+        assert_eq!(wheel_pedal(65_535), FULL & QUANT);
+        assert_eq!(
+            wheel_pedal(65_535),
+            pedal(255),
+            "a floored pedal is a floored trigger"
+        );
+        let half = wheel_pedal(32_768);
+        assert!((0x7c00..=0x8000).contains(&half), "{half:#x}");
+        assert_eq!(half & !QUANT, 0);
+        // Rising and never above the game's full pedal.
+        let mut last = 0;
+        for level in (0..=65_535u32).step_by(257) {
+            let v = wheel_pedal(level as u16);
+            assert!(v >= last && v <= FULL);
+            last = v;
+        }
     }
 
     #[test]

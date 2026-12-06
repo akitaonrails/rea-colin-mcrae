@@ -3,6 +3,8 @@
 # Flags: x (executable), empty (may be empty), optional (may be missing).
 CMRLauncher.exe
 cmrhooks.dll
+# The SDK's wheel layer (rea-launcher-dinput): the wheel's pedals.
+rea_dinput.dll
 README.md
 THIRD_PARTY.md
 CHANGELOG.md

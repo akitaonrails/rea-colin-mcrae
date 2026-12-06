@@ -21,6 +21,10 @@ CMRLauncher [options]
   --trigger-rumble on|off                           Trigger rumble
   --road-rumble on|off                              Road rumble
   --buttons <layout>                                Pad buttons
+  --wheel auto|on|off                               Wheel pedals
+  --wheel-invert-throttle on|off                    Invert throttle
+  --wheel-invert-brake on|off                       Invert brake
+  --wheel-log on|off                                Wheel log
   --close-quits on|off                              Closing quits
 
 These override launcher.cfg for one run (only --game is remembered);

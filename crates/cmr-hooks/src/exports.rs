@@ -1214,7 +1214,9 @@ pub extern "stdcall" fn cmr_pad_buttons(info: *const u32, record: *mut u32, map:
 
 /// After the game's control map (`0x449580`, F21): the triggers of the
 /// player's XInput pad press throttle (right) and brake (left) on their own,
-/// so both can be held; other inputs are kept when they press harder.
+/// so both can be held, and so do player 1's wheel pedals through the SDK's
+/// wheel layer ([`wheel_pedals`]); other inputs are kept when they press
+/// harder.
 #[unsafe(no_mangle)]
 pub extern "stdcall" fn cmr_pedals(block: *mut u8, player: u32) {
     if block.is_null() || player > 3 {
@@ -1230,31 +1232,58 @@ pub extern "stdcall" fn cmr_pedals(block: *mut u8, player: u32) {
             (*addr_of_mut!(FEEL)).update(crate::feel::Car::read(block), now(), freq);
         }
     }
-    let Some((get, _)) = xinput() else { return };
+    let wheel = if player == 0 { wheel_pedals() } else { None };
     let mut pad = PadState::default();
     // SAFETY: XInput fills the state it is given.
-    let read = unsafe { get(player, &mut pad) } == 0;
+    let read = xinput().is_some_and(|(get, _)| unsafe { get(player, &mut pad) } == 0);
     if player == 0 {
         // SAFETY: the game's live car block (see `car_dump`).
         unsafe { car_dump(block, pad.left_trigger, pad.right_trigger) };
     }
-    if !read {
-        return;
-    }
+    let trigger = |t: u8| if read { crate::xinput::pedal(t) } else { 0 };
+    let pedal = |i: usize| wheel.map_or(0, |w: [u16; 2]| crate::xinput::wheel_pedal(w[i]));
     // SAFETY: the player's car control block: throttle +0x304 and brake
     // +0x308, their analog flags +0x414 / +0x418.
     unsafe {
-        for (trigger, value, flag) in [
-            (pad.right_trigger, 0x304, 0x414),
-            (pad.left_trigger, 0x308, 0x418),
+        for (v, value, flag) in [
+            (trigger(pad.right_trigger).max(pedal(0)), 0x304, 0x414),
+            (trigger(pad.left_trigger).max(pedal(1)), 0x308, 0x418),
         ] {
-            let v = crate::xinput::pedal(trigger);
             let cur = block.add(value) as *mut u32;
             if v > *cur {
                 *cur = v;
                 *(block.add(flag) as *mut u32) = 1;
             }
         }
+    }
+}
+
+type Pedals = unsafe extern "system" fn(*mut u16) -> i32;
+
+/// `rea_dinput.dll`'s `rea_dinput_pedals`, loaded on first use from the
+/// game's folder: `None` until tried, then the export (or none when the
+/// launcher didn't put the layer there, or it is an older one).
+static mut PEDALS: Option<Option<Pedals>> = None;
+
+/// Player 1's wheel pedals (throttle, brake; 0..=65535) from the SDK's
+/// wheel layer, when it is there and on (`rea_wheel.ini`, issue #11).
+fn wheel_pedals() -> Option<[u16; 2]> {
+    // SAFETY: plain Win32 calls; only the game's update thread calls
+    // `cmr_pedals` for player 1. The export writes two u16.
+    unsafe {
+        let slot = &mut *addr_of_mut!(PEDALS);
+        if slot.is_none() {
+            let module = LoadLibraryA(c"rea_dinput.dll".as_ptr().cast());
+            let f = if module.is_null() {
+                core::ptr::null_mut()
+            } else {
+                GetProcAddress(module, c"rea_dinput_pedals".as_ptr().cast())
+            };
+            *slot = Some((!f.is_null()).then(|| core::mem::transmute::<*mut u8, Pedals>(f)));
+        }
+        let pedals = (*slot).flatten()?;
+        let mut out = [0u16; 2];
+        (pedals(out.as_mut_ptr()) == 1).then_some(out)
     }
 }
 

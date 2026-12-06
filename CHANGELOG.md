@@ -5,6 +5,17 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Added
+
+- Wheel pedals ([#11](https://github.com/akitaonrails/rea-colin-mcrae/issues/11)):
+  throttle and brake now also come from a DirectInput wheel's pedals
+  (Fanatec, Logitech, Thrustmaster…), through the SDK's wheel layer
+  `rea_dinput.dll`, shipped and installed into the runtime folder. New
+  options `wheel` (auto/on/off), `wheel_invert_throttle`,
+  `wheel_invert_brake` and `wheel_log`, and a **Wheel** section in the
+  Controls tab. A `rea_wheel.ini` calibration next to `launcher.cfg` is used
+  when present. Needs the SDK release with the layer's pedal export.
+
 ## [0.11.2] - 2026-12-02
 
 ### Changed

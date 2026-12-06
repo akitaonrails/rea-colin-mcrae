@@ -7,6 +7,12 @@ rust-version = "1.95"
 license.workspace = true
 description = "Runs the user's own copy of Colin McRae Rally (1998, PC) on modern Windows and under Proton/Wine"
 
+[features]
+# Only for building rea_dinput.dll (CI's extra-build, with --lib so no
+# executable links it): Cargo refuses `--features rea-launcher-dinput/dll`
+# for a package outside the workspace.
+layer-dlls = ["rea-launcher-dinput/dll"]
+
 [[bin]]
 name = "CMRLauncher"
 path = "src/main.rs"
@@ -17,6 +23,7 @@ rea-launcher-build.workspace = true
 [dependencies]
 cmr-hdpack = { path = "../cmr-hdpack" }
 rea-launcher.workspace = true
+rea-launcher-dinput.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 rea-launcher-win32.workspace = true

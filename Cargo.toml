@@ -15,10 +15,21 @@ rea-launcher = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag =
 rea-launcher-win32 = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.12.9" }
 rea-launcher-ui = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.12.9" }
 rea-launcher-build = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.12.9" }
+# The in-game wheel layer, rea_dinput.dll, shipped next to CMRLauncher.exe
+# for the wheel's pedals (issue #11). Without `dll` here: the DLL is built
+# on its own (`--profile dll --features cmr-launcher/layer-dlls`).
+rea-launcher-dinput = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.12.9", default-features = false }
 
 [profile.release.package.cmr-hooks]
 # The front end's HD compositor runs per screen pixel (fe_compose).
 opt-level = 3
+
+# The in-game DLLs the SDK ships (rea_dinput.dll): built to unwind, so a
+# panic inside the layer becomes an error for that call, not the game
+# ending (rea-launcher-dinput README, "Ship and enable it").
+[profile.dll]
+inherits = "release"
+panic = "unwind"
 
 [profile.release]
 panic = "abort"
