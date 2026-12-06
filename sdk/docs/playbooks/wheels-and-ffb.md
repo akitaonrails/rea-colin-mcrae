@@ -199,6 +199,30 @@ launcher. What still helps:
   game- and wheel-specific; record it in `RUNTIME_NOTES.md`.
   `wine::SDL_ONLY` has not been verified with a wheel.
 
+## Emulators that open the wheel themselves
+
+A hub that starts Dolphin, lindbergh-loader, Flycast or xemu (Chihiro)
+writes their controls from the same calibrated wheel,
+`hub::wheel_map::EmuWheel` (`feeder::WheelInfo::emu`), never from a
+fixed template: a pedal resting at either end or in the middle, and
+stopping short of full scale, is told apart by `wheel_map::span`, and a
+game's extra control (OutRun's view, Crazy Taxi's jump) takes a face
+button the paddles, Start and the coin left free (`EmuWheel::spare`). Only
+Dolphin can keep the partial travel (its expression); the others read
+the whole axis in the right direction (`wheel_map` module docs).
+
+## Direct-drive bases and force feedback
+
+A direct-drive base (`wheel::known::direct_drive`) plays a cabinet's
+forces with far more torque and less damping than the cabinet's motor.
+Start it at `ffb::DIRECT_DRIVE_STRENGTH` (50 %) until the player sets a
+strength (`ffb::game_strength`; a hub feeding the game passes
+`feeder::Tuning { direct_drive_gain: None, .. }` once the player has set
+one, or that strength is ignored on such a base), and remember that a steering lock
+narrower than the wheel's rotation multiplies the stiffness of the
+game's centring force by `ffb::centring_gain` (4× for 1080° at 270°):
+lowering the strength or widening the lock both calm an oscillation.
+
 ## DirectInput games: the launcher's side
 
 For CMR3, CMR04 and CMR2005 an in-game layer shows the game one virtual
@@ -211,7 +235,9 @@ launcher does; the layer itself has its own part.
   picked by hand, the pedals picked by hand, else the calibrated `aux_*`
   device, else on the wheel), how they are read (`profile`: the saved
   calibration for that wheel model, else a guess from where the axes
-  rest), what the game gets (`virtual_controls`: `Profile::read` with the
+  rest, the in-game layer taking a rest only once it has held for 2 s,
+  `RestWatch`; the layer also takes the shared `wheel.ini`, renumbered
+  from SDL's axis numbers, before guessing), what the game gets (`virtual_controls`: `Profile::read` with the
   lock, then `shape` with the deadzone and curve) and whether the layer
   shows the wheel at all (`shows_virtual_wheel`). The tab's live check
   and the layer call the same functions, so the check is the game.

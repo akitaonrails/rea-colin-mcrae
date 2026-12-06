@@ -23,7 +23,7 @@
 #   REA_GAMESCOPE_HEADLESS  1: gamescope --backend headless (no window on
 #                        the desktop; real-game tests)
 
-REA_SDK_VERSION=0.12.9
+REA_SDK_VERSION=0.13.0
 
 # --- configuration -------------------------------------------------------------
 # Every configuration variable the library reads. Sourcing unsets them, so
@@ -50,6 +50,11 @@ unset $REA_CONFIG_VARS 2>/dev/null || true
 rea_defaults() {
   : "${REA_APP:=}"                  # state folder name, e.g. cmr3-launcher
   : "${REA_MODE:=wine}"             # wine | native
+  # The Linux data folder, for Windows programs under Wine (Wine drops
+  # HOME and XDG_DATA_HOME): the in-game wheel layer finds the shared
+  # wheel.ini the Linux hubs write there (HubPaths::shared_wheel_files).
+  : "${REA_HOST_DATA_HOME:=${XDG_DATA_HOME:-$HOME/.local/share}}"
+  export REA_HOST_DATA_HOME
   : "${REA_EXE:=}"                  # the launcher program (found when empty)
   : "${REA_EXE_NAME:=}"             # its file name, e.g. CMR3Launcher.exe
   : "${REA_EXE_HINT:=REA_EXE}"      # the variable a player sets, for messages
