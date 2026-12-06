@@ -220,8 +220,10 @@ a pad's triggers keep working alongside (the deeper pedal wins).
   With the advanced `gamepad_axes = off`, only **On** keeps the wheel's
   pedals.
 - **Invert throttle** / **Invert brake**: for a pedal that reads backwards.
-- The pedals are calibrated as they rest when a race first reads them, so
-  keep your feet off them as the game starts. A pedal whose full travel
+- Without a calibration, the pedals are calibrated from where they rest
+  in the first race: keep your feet off them for its first 2 seconds (the
+  countdown). Until then the wheel's pedals read released; a pad's
+  triggers work meanwhile. A pedal whose full travel
   doesn't reach the end of its axis (the Fanatec CSL DD's throttle, for
   one) only reaches full throttle with a calibration: put the
   `rea_wheel.ini` written by a sibling launcher's Wheel tab (CMR3, CMR 04,

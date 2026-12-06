@@ -12,9 +12,10 @@
 //! settings, [`FILE`]: the mode, the pedal inversions and the log from
 //! `launcher.cfg`, and the pedal calibration when a `rea_wheel.ini` sits
 //! beside `launcher.cfg` (written by a sibling launcher's Wheel tab, same
-//! format). Without one, the layer takes the pedals' resting positions in
-//! the first second the game reads them. Otherwise the launcher's copies
-//! are taken out.
+//! format). Without one, the layer takes the pedals' resting positions
+//! once they have held for 2 s (the SDK's rest hold, from the first race;
+//! they read released until then). Otherwise the launcher's copies are
+//! taken out.
 
 use std::fs;
 use std::path::Path;
