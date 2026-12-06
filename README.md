@@ -227,7 +227,10 @@ a pad's triggers keep working alongside (the deeper pedal wins).
   doesn't reach the end of its axis (the Fanatec CSL DD's throttle, for
   one) only reaches full throttle with a calibration: put the
   `rea_wheel.ini` written by a sibling launcher's Wheel tab (CMR3, CMR 04,
-  CMR 2005) next to `launcher.cfg` and this launcher uses it.
+  CMR 2005) next to `launcher.cfg` and this launcher uses it. Without one,
+  the shared calibration the rea arcade hubs and RAD Mobile's wheel wizard
+  write (`wheel.ini` in the shared `rea` data folder; on Linux
+  `~/.local/share/rea/wheel.ini`) is used.
 - `wheel_log = on` writes `rea_wheel.log` next to the game, for bug
   reports.
 - Steering, buttons and force feedback stay the game's own (WinMM

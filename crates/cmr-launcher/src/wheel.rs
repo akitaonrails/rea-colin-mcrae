@@ -3,9 +3,9 @@
 //! (F21), which read XInput pads alone. The SDK's wheel layer,
 //! `rea_dinput.dll` (`rea-launcher-dinput`), reads the wheel's pedals
 //! through DirectInput after the calibration and hands them to
-//! `cmrhooks.dll` through its `rea_dinput_pedals` export (an SDK release
-//! newer than v0.12.9; with an older DLL the hook finds no export and the
-//! pads keep working as before).
+//! `cmrhooks.dll` through its `rea_dinput_pedals` export (SDK v0.13.0
+//! and later; with an older DLL the hook finds no export and the pads keep
+//! working as before).
 //!
 //! On each start, when F21 runs and `wheel` isn't off, the DLL (shipped
 //! next to `CMRLauncher.exe`) goes into the runtime folder with its

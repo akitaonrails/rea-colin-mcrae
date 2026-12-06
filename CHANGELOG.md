@@ -16,6 +16,16 @@ described on the GitHub releases page.
   Controls tab. A `rea_wheel.ini` calibration next to `launcher.cfg` is used
   when present.
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.13.0`, whose wheel layer has the pedal
+  export the wheel pedals above need. Without a `rea_wheel.ini`, the layer
+  uses the shared `wheel.ini` the rea arcade hubs and RAD Mobile's wheel
+  wizard write (also under Wine on Linux, through `cmr-play`), and it finds
+  pedals that read all zeros until they move (a Fanatec CSL DD standing
+  still)
+  ([akitaonrails/rea-launcher-sdk#5](https://github.com/akitaonrails/rea-launcher-sdk/issues/5)).
+
 ### Fixed
 
 - On Windows, the menus could be white or stuck at 640x480 in a corner of the screen (seen on a Radeon RX Vega 56 with two monitors): the generated `dgVoodoo.conf` now draws through Direct3D 11 (`OutputAPI = d3d11_fl11_0`) with `FastVideoMemoryAccess = true`, the setting the reporter confirmed, for every graphics card. A `dgVoodoo.conf` you wrote yourself is still used as it is; delete it to get the new one ([#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7)).
