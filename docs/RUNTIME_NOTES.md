@@ -4,6 +4,36 @@ Observations from running the user's own game. Each entry: date, setup, what
 was seen. Static facts live in the parked reconstruction's documents (kept outside this repository) and local notes.
 
 
+## 2026-12-06: issue #7, Direct3D 11 with fast video memory access — confirmed by the reporter on Windows 10
+
+Issue #7's reporter (Windows 10, Radeon RX Vega 56, two monitors, 1920x1080
+at 64 Hz, launcher 0.11.2) found that the menus draw normally with their
+own `dgVoodoo.conf` holding `OutputAPI = d3d11_fl11_0` and, under
+`[DirectX]`, `FastVideoMemoryAccess = true`; with the same file and
+`FastVideoMemoryAccess = false` the menus stay broken (white 2D, the
+640x480 front end in a corner), as they are with `bestavailable`
+(Direct3D 12 on 2.87.6). Their in-race video (a GitHub upload) was not
+opened by us; alt-tabbing sometimes stretches the picture over both
+screens or leaves white lines at the right and bottom: not addressed yet.
+
+`dgvoodoo::conf` now writes those two values for every GPU. Not AMD-only:
+the launcher can't tell which adapter dgVoodoo presents on (issue #6 had
+an RTX 4090 and a Radeon 780M in one PC), and feature level 11_0 is what
+every Direct3D 11 GPU offers. The one Windows 11 + NVIDIA setup verified
+before (2026-11-03) used `bestavailable` without fast video memory access;
+it has not been re-run with the new file.
+
+Checked headless under Wine 11 with the bundled dgVoodoo2 2.87.6
+`DDraw.dll` and a probe reading `GetDeviceIdentifier`
+(`.work/probe7/`, not committed): the generated file, with `VideoCard`
+set to `geforce_ti_4800` so the result shows, is accepted (vendor 10de,
+device 0280), and a bad `FastVideoMemoryAccess` value makes dgVoodoo
+reject the whole file (vendor 0), so both keys are read and valid. A
+probe of the 2D path (lock a video-memory surface, `Blt` it to the back
+buffer, read it back) crashes in `CreateSurface` of the primary surface
+under Wine for every configuration, old and new, with Wine's or DXVK's
+Direct3D 11, so the 2D path itself is verified only by the reporter.
+
 ## 2026-12-02: issue #7 follow-up, `FullscreenAttributes = fake` on dual-monitor / 64 Hz Windows 10
 
 Issue #7's reporter tested four configurations on Windows 10 (Radeon Vega 56,
