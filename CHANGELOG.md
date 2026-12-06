@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.12.0] - 2026-12-06
+
 ### Added
 
 - Wheel pedals ([#11](https://github.com/akitaonrails/rea-colin-mcrae/issues/11)):
