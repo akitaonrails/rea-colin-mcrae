@@ -215,6 +215,8 @@ a pad's triggers keep working alongside (the deeper pedal wins).
 
 - **Controls → Wheel** (`wheel`): **Auto** (a wheel plugged in when the
   game starts), **On** or **Off**. Off: the pedals come from the pads only.
+  Auto decides once, as the game starts; with **On** a wheel plugged in
+  later drives too.
   With the advanced `gamepad_axes = off`, only **On** keeps the wheel's
   pedals.
 - **Invert throttle** / **Invert brake**: for a pedal that reads backwards.

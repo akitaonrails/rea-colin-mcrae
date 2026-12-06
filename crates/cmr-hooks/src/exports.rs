@@ -1267,6 +1267,9 @@ static mut PEDALS: Option<Option<Pedals>> = None;
 
 /// Player 1's wheel pedals (throttle, brake; 0..=65535) from the SDK's
 /// wheel layer, when it is there and on (`rea_wheel.ini`, issue #11).
+/// With `wheel = on` and no wheel yet the layer answers both released
+/// until one is plugged in; off, or `auto` without a wheel at the start,
+/// it answers nothing. Either way the pads' triggers still count.
 fn wheel_pedals() -> Option<[u16; 2]> {
     // SAFETY: plain Win32 calls; only the game's update thread calls
     // `cmr_pedals` for player 1. The export writes two u16.
