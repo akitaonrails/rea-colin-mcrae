@@ -33,7 +33,7 @@ mod app {
     use cmr_launcher::form;
     use cmr_launcher::instance;
     use cmr_launcher::registry::{self, Reads};
-    use cmr_launcher::{Image, dgvoodoo, edition, fixes, hdpack, plan, prepare, runtime};
+    use cmr_launcher::{Image, dgvoodoo, edition, fixes, hdpack, plan, prepare, runtime, wheel};
     use rea_launcher::cfg::ArgError;
     use rea_launcher::log::Log;
     use rea_launcher::{cfg, fsx, paths};
@@ -517,6 +517,20 @@ mod app {
         {
             log_line(&line);
         }
+        // Wheel pedals (issue #11): the SDK's wheel layer, read by F21.
+        let calibration = fs::read_to_string(settings_path.with_file_name(wheel::FILE)).ok();
+        let ini = plan
+            .wheel
+            .as_ref()
+            .map(|setup| wheel::runtime_ini(setup, calibration.as_deref()))
+            .unwrap_or_default();
+        log_line(&wheel::sync(
+            &game,
+            &rt,
+            &launcher_dir,
+            &ini,
+            plan.wheel.is_some(),
+        )?);
         // Every fix goes into the runtime copy's executable, built afresh
         // from the player's file on each start, and the hook library into
         // its import table: Windows loads it with the game. Nothing is

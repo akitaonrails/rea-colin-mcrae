@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use rea_launcher::cfg::spec::{self, Kind, OptionSpec, Value};
 use rea_launcher::cfg::{self, ArgError, KeyStyle, Rejected, Resolution};
+use rea_launcher::wheel::dinput::{Mode, Setup, options as wheel_options};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {
@@ -63,6 +64,13 @@ pub struct Settings {
     pub buttons: Option<[u8; 8]>,
     /// HD art (fix F27). Off unless set.
     pub hd_art: Option<HdArt>,
+    /// Wheel pedals through the SDK's wheel layer (`rea_dinput.dll`,
+    /// issue #11); unset is `auto`.
+    pub wheel: Option<Mode>,
+    pub wheel_invert_throttle: Option<bool>,
+    pub wheel_invert_brake: Option<bool>,
+    /// `rea_wheel.log` next to the game, for bug reports.
+    pub wheel_log: Option<bool>,
 }
 
 /// Where the HD art comes from (`hd_art`).
@@ -380,6 +388,17 @@ pub const OPTIONS: &[OptionSpec] = &[
     .with_needs("original, modern or 8 button numbers")
     .with_placeholder("<layout>")
     .with_example("original"),
+    OptionSpec {
+        description: "Throttle and brake from your wheel's pedals (DirectInput: Fanatec, \
+                      Logitech, Thrustmaster…), calibrated as they rest when the game starts. \
+                      The game steers with the wheel itself. Auto: when a wheel is plugged in \
+                      as the game starts.",
+        label: "Wheel pedals",
+        ..wheel_options::WHEEL
+    },
+    wheel_options::WHEEL_INVERT_THROTTLE,
+    wheel_options::WHEEL_INVERT_BRAKE,
+    wheel_options::WHEEL_LOG,
     OptionSpec::new(
         "close_quits",
         Kind::Toggle,
@@ -540,6 +559,10 @@ impl Settings {
             "scaler" => self.scaler = Some(choice(value, Scaler::from_key)?),
             "buttons" => self.buttons = Some(parse_buttons(text(value)?).ok_or_else(needs)?),
             "hd_art" => self.hd_art = Some(HdArt::parse(text(value)?)),
+            "wheel" => self.wheel = Some(choice(value, Mode::parse)?),
+            "wheel_invert_throttle" => self.wheel_invert_throttle = Some(toggle(value)?),
+            "wheel_invert_brake" => self.wheel_invert_brake = Some(toggle(value)?),
+            "wheel_log" => self.wheel_log = Some(toggle(value)?),
             _ => return Err(Rejected::Unknown),
         }
         Ok(())
@@ -587,6 +610,10 @@ impl Settings {
             scaler: over.scaler.or(self.scaler),
             buttons: over.buttons.or(self.buttons),
             hd_art: over.hd_art.or(self.hd_art),
+            wheel: over.wheel.or(self.wheel),
+            wheel_invert_throttle: over.wheel_invert_throttle.or(self.wheel_invert_throttle),
+            wheel_invert_brake: over.wheel_invert_brake.or(self.wheel_invert_brake),
+            wheel_log: over.wheel_log.or(self.wheel_log),
         }
     }
 
@@ -597,6 +624,22 @@ impl Settings {
         self.rumble_strength()
             | (u32::from(self.trigger_rumble == Some(false)) << 8)
             | (u32::from(self.road_rumble == Some(false)) << 9)
+    }
+
+    /// The wheel layer's settings (`rea_wheel.ini`): the mode, the pedal
+    /// inversions and the log; the wheel and pedals are picked by the
+    /// layer (`wheel_device`, `wheel_pedals` empty), and steering stays
+    /// the game's own (WinMM), so lock, curve and force feedback are the
+    /// SDK's defaults and unused.
+    pub fn wheel_setup(&self) -> Setup {
+        let mut setup = Setup {
+            mode: self.wheel.unwrap_or_default(),
+            log: self.wheel_log == Some(true),
+            ..Setup::default()
+        };
+        setup.wheel.invert_accel = self.wheel_invert_throttle == Some(true);
+        setup.wheel.invert_brake = self.wheel_invert_brake == Some(true);
+        setup
     }
 
     /// The rumble strength in percent, 0 for none.
@@ -660,7 +703,10 @@ impl Settings {
         if self.gamepad_axes == Some(false) {
             skip.push("F7");
             skip.push("F14");
-            skip.push("F21");
+            // F21 also brings the wheel's pedals: kept for `wheel = on`.
+            if self.wheel != Some(Mode::On) {
+                skip.push("F21");
+            }
             skip.push("F23");
         }
         if self.race_resolution().is_none() {

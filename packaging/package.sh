@@ -9,7 +9,8 @@
 # linux/cmr-play; the HD art pack (packaging/hd-pack.txt, checked by
 # SHA-256) is unpacked into hd/.
 #
-# Environment: REA_RELEASE_DIR holds CMRLauncher.exe and cmrhooks.dll (CI
+# Environment: REA_RELEASE_DIR holds CMRLauncher.exe, cmrhooks.dll and
+# rea_dinput.dll (the SDK's wheel layer, built by CI's extra-build) (CI
 # sets it; default target/i686-pc-windows-gnu/release); REA_CACHE caches
 # pinned downloads; CMR_PACKAGE_PINS replaces the folder of pin files
 # (packaging/, tests only). Everything the folder holds must be listed in
@@ -30,6 +31,7 @@ release=${REA_RELEASE_DIR:-$ROOT/target/i686-pc-windows-gnu/release}
 for f in CMRLauncher.exe cmrhooks.dll; do
   [ -f "$release/$f" ] || { echo "package: no $release/$f (cargo build --release --target i686-pc-windows-gnu --workspace)" >&2; exit 1; }
 done
+[ -f "$release/rea_dinput.dll" ] || { echo "package: no $release/rea_dinput.dll (cargo build --profile dll --lib -p cmr-launcher -p rea-launcher-dinput --features cmr-launcher/layer-dlls --target i686-pc-windows-gnu, then copy it from target/i686-pc-windows-gnu/dll/)" >&2; exit 1; }
 
 . "$ROOT/sdk/packaging/pins.sh"
 PIN_FILE=
@@ -41,7 +43,7 @@ trap 'rm -rf "$work"' EXIT
 
 rm -rf "$pkg" "$dist/$name.zip"
 mkdir -p "$pkg/linux/tests" "$pkg/licenses" "$pkg/hd" "$pkg/dgvoodoo"
-cp "$release/CMRLauncher.exe" "$release/cmrhooks.dll" "$pkg/"
+cp "$release/CMRLauncher.exe" "$release/cmrhooks.dll" "$release/rea_dinput.dll" "$pkg/"
 cp "$ROOT/README.md" "$ROOT/THIRD_PARTY.md" "$ROOT/LICENSE-MIT" "$ROOT/LICENSE-APACHE" "$pkg/"
 [ -f "$ROOT/CHANGELOG.md" ] && cp "$ROOT/CHANGELOG.md" "$pkg/"
 cp "$ROOT/linux/cmr-play" "$ROOT/linux/README.md" "$pkg/linux/"
@@ -73,7 +75,7 @@ if [ -n "$appimage" ]; then
   sh "$ROOT/sdk/packaging/appimage-wine.sh" --app cmr --exe CMRLauncher.exe \
     --icon "$ROOT/packaging/appimage/cmr-launcher.png" \
     --desktop "$ROOT/packaging/appimage/cmr-launcher.desktop" \
-    --payload cmrhooks.dll --payload hd --doc licenses \
+    --payload cmrhooks.dll --payload rea_dinput.dll --payload hd --doc licenses \
     ${REA_CACHE:+--cache "$REA_CACHE/appimage"} \
     --name "$name" "$pkg" "$dist"
 fi

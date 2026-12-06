@@ -27,6 +27,7 @@ source. Add a row before bundling anything new.
 | Component | Licence | Source |
 | --- | --- | --- |
 | dgVoodoo2 2.87.6 (`dgvoodoo/DDraw.dll`, `dgvoodoo/D3DImm.dll`, by Dege): DirectDraw and Direct3D Immediate Mode wrapper installed into the runtime folder on native Windows | Freeware (no licence text in the archive; owner decision 2026-11-06 to bundle the two 32-bit wrapper DLLs from the upstream release so native Windows 10 and 11 run out of the box) | https://github.com/dege-diosg/dgVoodoo2/releases/tag/2.87.6 (`packaging/dgvoodoo.txt`) |
+| `rea_dinput.dll` (rea-launcher-sdk's `rea-launcher-dinput`, our own code): the wheel layer the hook reads a wheel's pedals through, installed into the runtime folder | MIT OR Apache-2.0 | https://github.com/akitaonrails/rea-launcher-sdk (built from the pinned SDK tag by CI) |
 
 ## Bundled in the Linux AppImage (`packaging/package.sh`, `sdk/packaging/appimage-wine.sh`)
 

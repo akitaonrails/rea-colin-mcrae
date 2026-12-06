@@ -305,6 +305,7 @@ dependencies = [
  "png",
  "rea-launcher",
  "rea-launcher-build",
+ "rea-launcher-dinput",
  "rea-launcher-ui",
  "rea-launcher-win32",
  "windows-sys 0.61.2",
@@ -1962,6 +1963,16 @@ dependencies = [
 name = "rea-launcher-build"
 version = "0.12.9"
 source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.9#446c373d1c236604ac40184a19acf9b7da30a86c"
+
+[[package]]
+name = "rea-launcher-dinput"
+version = "0.12.9"
+source = "git+https://github.com/akitaonrails/rea-launcher-sdk?tag=v0.12.9#446c373d1c236604ac40184a19acf9b7da30a86c"
+dependencies = [
+ "rea-launcher",
+ "rea-launcher-build",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "rea-launcher-ui"

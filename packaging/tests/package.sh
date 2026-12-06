@@ -14,6 +14,7 @@ command -v zip >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1 || { echo "sk
 mkdir -p "$T/release" "$T/pack/x2" "$T/pack/x4" "$T/pins"
 printf 'MZ stand-in\n' > "$T/release/CMRLauncher.exe"
 printf 'MZ stand-in\n' > "$T/release/cmrhooks.dll"
+printf 'MZ stand-in\n' > "$T/release/rea_dinput.dll"
 printf 'cmr-hd pack 1\nx2/0123456789abcdef.png\nx4/0123456789abcdef.webp\nx2/fedcba9876543210.webp\nx4/fedcba9876543210.png\n' > "$T/pack/pack.txt"
 for f in x2/0123456789abcdef.png x4/0123456789abcdef.webp x2/fedcba9876543210.webp x4/fedcba9876543210.png; do
   printf 'image\n' > "$T/pack/$f"
@@ -53,6 +54,9 @@ if run "$T/release" "$T/dist/CMRLauncher-bad"; then fail "a pack that doesn't ma
 echo "file://$T/cmr-hd-pack-test.zip $sha hosted" > "$T/pins/hd-pack.txt"
 mkdir -p "$T/nodll"; cp "$T/release/CMRLauncher.exe" "$T/nodll/"
 if run "$T/nodll" "$T/dist/x"; then fail "a missing cmrhooks.dll must fail"; else ok "a missing cmrhooks.dll fails"; fi
+[ -f "$T/dist/CMRLauncher-v0.0.0/rea_dinput.dll" ] && ok "the wheel layer ships beside the launcher" || fail "no rea_dinput.dll in the package"
+mkdir -p "$T/nolayer"; cp "$T/release/CMRLauncher.exe" "$T/release/cmrhooks.dll" "$T/nolayer/"
+if run "$T/nolayer" "$T/dist/x"; then fail "a missing rea_dinput.dll must fail"; else ok "a missing rea_dinput.dll fails"; fi
 if run "$T/nowhere" "$T/dist/x"; then fail "a missing exe must fail"; else ok "a missing exe fails"; fi
 
 if [ "$fails" = 0 ]; then echo "all passed"; exit 0; fi

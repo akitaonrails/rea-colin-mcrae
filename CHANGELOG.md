@@ -5,6 +5,17 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Added
+
+- Wheel pedals ([#11](https://github.com/akitaonrails/rea-colin-mcrae/issues/11)):
+  throttle and brake now also come from a DirectInput wheel's pedals
+  (Fanatec, Logitech, Thrustmaster…), through the SDK's wheel layer
+  `rea_dinput.dll`, shipped and installed into the runtime folder. New
+  options `wheel` (auto/on/off), `wheel_invert_throttle`,
+  `wheel_invert_brake` and `wheel_log`, and a **Wheel** section in the
+  Controls tab. A `rea_wheel.ini` calibration next to `launcher.cfg` is used
+  when present.
+
 ### Fixed
 
 - On Windows, the menus could be white or stuck at 640x480 in a corner of the screen (seen on a Radeon RX Vega 56 with two monitors): the generated `dgVoodoo.conf` now draws through Direct3D 11 (`OutputAPI = d3d11_fl11_0`) with `FastVideoMemoryAccess = true`, the setting the reporter confirmed, for every graphics card. A `dgVoodoo.conf` you wrote yourself is still used as it is; delete it to get the new one ([#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7)).

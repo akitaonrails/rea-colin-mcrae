@@ -35,6 +35,12 @@ jobs:
       # The library and binaries, as before the SDK (the hook DLL is no_std
       # on Windows; its tests run on the host).
       clippy-args: ""
+      # The SDK's wheel layer for the wheel's pedals (issue #11), built to
+      # unwind ([profile.dll]) and shipped next to CMRLauncher.exe.
+      extra-build: >-
+        cargo build --locked --profile dll --lib -p cmr-launcher -p rea-launcher-dinput
+        --features cmr-launcher/layer-dlls --target "$RUST_TARGET" &&
+        cp "target/$RUST_TARGET/dll/rea_dinput.dll" "$REA_RELEASE_DIR/"
       wine-tests: true
       # cmr-hooks is no_std on Windows: its tests only build for the host
       # ([package.metadata.rea] wine-test = false leaves it out).

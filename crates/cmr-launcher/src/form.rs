@@ -11,6 +11,8 @@ use std::path::PathBuf;
 
 use rea_launcher::display::{STEAM_DECK_SCREEN, landscape};
 
+use rea_launcher::wheel::dinput::Mode;
+
 use crate::config::{self, HdArt, Scaler, Settings, TextureFilter};
 
 /// The picture settings the look presets cover.
@@ -241,6 +243,10 @@ pub struct Form {
     pub layout: Layout,
     /// A folder `hd_art` names instead of the bundled pack, kept as is.
     pub hd_folder: Option<String>,
+    /// Wheel pedals (`wheel`, issue #11): auto unless set.
+    pub wheel: Mode,
+    pub wheel_invert_throttle: bool,
+    pub wheel_invert_brake: bool,
 }
 
 /// Choices offered for each picture setting, with their labels.
@@ -331,6 +337,9 @@ impl Form {
                 Some(config::HdArt::Folder(dir)) => Some(dir.display().to_string()),
                 _ => None,
             },
+            wheel: s.wheel.unwrap_or_default(),
+            wheel_invert_throttle: s.wheel_invert_throttle == Some(true),
+            wheel_invert_brake: s.wheel_invert_brake == Some(true),
         }
     }
 
@@ -483,6 +492,19 @@ impl Form {
         put(
             "buttons",
             (self.buttons != config::DEFAULT_BUTTONS).then(|| config::buttons_value(&self.buttons)),
+        );
+        // Auto and off are the defaults: only what differs is written.
+        put(
+            "wheel",
+            (self.wheel != Mode::Auto).then(|| self.wheel.key().into()),
+        );
+        put(
+            "wheel_invert_throttle",
+            self.wheel_invert_throttle.then(|| "true".into()),
+        );
+        put(
+            "wheel_invert_brake",
+            self.wheel_invert_brake.then(|| "true".into()),
         );
         t
     }

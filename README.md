@@ -203,6 +203,36 @@ there). To see what your pad sends to the game, run
 `CMRLauncher.exe --controllers` and move every stick and button; the
 result goes to `launcher.log`.
 
+## Wheel
+
+The game steers with a DirectInput wheel by itself (Fanatec, Logitech,
+Thrustmaster…): pick it as the joystick in **Controller 1**, steering
+**Analogue**. Its throttle and brake, though, come from the launcher's hook,
+which used to read only Xbox-style pads, so a wheel's pedals did nothing.
+The launcher now ships the shared wheel layer, `rea_dinput.dll`, and puts
+it in the runtime folder: the hook reads the wheel's pedals through it, and
+a pad's triggers keep working alongside (the deeper pedal wins).
+
+- **Controls → Wheel** (`wheel`): **Auto** (a wheel plugged in when the
+  game starts), **On** or **Off**. Off: the pedals come from the pads only.
+  Auto decides once, as the game starts; with **On** a wheel plugged in
+  later drives too.
+  With the advanced `gamepad_axes = off`, only **On** keeps the wheel's
+  pedals.
+- **Invert throttle** / **Invert brake**: for a pedal that reads backwards.
+- Without a calibration, the pedals are calibrated from where they rest
+  in the first race: keep your feet off them for its first 2 seconds (the
+  countdown). Until then the wheel's pedals read released; a pad's
+  triggers work meanwhile. A pedal whose full travel
+  doesn't reach the end of its axis (the Fanatec CSL DD's throttle, for
+  one) only reaches full throttle with a calibration: put the
+  `rea_wheel.ini` written by a sibling launcher's Wheel tab (CMR3, CMR 04,
+  CMR 2005) next to `launcher.cfg` and this launcher uses it.
+- `wheel_log = on` writes `rea_wheel.log` next to the game, for bug
+  reports.
+- Steering, buttons and force feedback stay the game's own (WinMM
+  joystick): this launcher adds no force feedback.
+
 ## Keyboard
 
 The game plays with the keyboard, as it did in 1998. A fresh save already
@@ -245,6 +275,10 @@ every option commented out and explained.
 | `trigger_rumble` / `--trigger-rumble` | Controls: Trigger rumble | `on`, `off` | on | The triggers shake when the wheels spin (right) or lock under hard braking (left). Needs trigger motors (Xbox One or newer). |
 | `road_rumble` / `--road-rumble` | Controls: Road rumble | `on`, `off` | on | A faint buzz while driving, stronger on rough ground, and at the rev limiter. |
 | `buttons` / `--buttons` | Buttons: Pad buttons | `modern`, `original`, or eight button numbers | `modern` | The pad layout. The numbers are for select, back, change view, gear down, handbrake, gear up, (unused), pause, e.g. `1,2,4,5,1,6,7,8`. |
+| `wheel` / `--wheel` | Controls: Wheel pedals | `auto`, `on`, `off` | auto | Throttle and brake from a DirectInput wheel's pedals ([Wheel](#wheel)). |
+| `wheel_invert_throttle` / `--wheel-invert-throttle` | Controls: Invert throttle | `on`, `off` | off | For a throttle pedal that reads backwards. |
+| `wheel_invert_brake` / `--wheel-invert-brake` | Controls: Invert brake | `on`, `off` | off | For a brake pedal that reads backwards. |
+| `wheel_log` / `--wheel-log` | — (advanced) | `on`, `off` | off | Writes `rea_wheel.log` next to the game. |
 | `close_quits` / `--close-quits` | — (advanced) | `on`, `off` | on, in every look | Closing the game window (Alt+F4) quits the game. Off: the 1998 behaviour. |
 
 Unset means the game's own value (or the default named above). Starting
