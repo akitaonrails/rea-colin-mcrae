@@ -69,7 +69,7 @@ and applied in memory, the hook library's included; each has a draft in
 | Build | Source | `Rally.exe` SHA-256 | Notes |
 |---|---|---|---|
 | Official EU v1.5 | retail CD + official update | `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a` | F1–F29 |
-| Polish eXtra Klasyka (2003) v1.5 | CD Projekt budget release | `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb` | F1–F29 |
+| Polish eXtra Klasyka (2003) v1.5 | CD Projekt budget release | `5f060a81d2272b153ee9145340b10b053a50c58a916be2a4183a3f3613b34087` | F1–F29 |
 | EU v1.5, community-patched | fan pack | `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb` | F6–F29 (F1–F5 already on disk) |
 
 Any other build is refused with its SHA-256 and the unknown-edition form.

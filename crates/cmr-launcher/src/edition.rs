@@ -85,4 +85,17 @@ mod tests {
         assert!(text.contains(&to_hex(&err)), "{text}");
         assert!(text.contains(REPORT_URL), "{text}");
     }
+
+    #[test]
+    fn research_doc_names_every_known_edition_hash() {
+        let research = include_str!("../../../docs/RESEARCH.md");
+        for known in &EDITIONS {
+            let hex = to_hex(&known.sha256);
+            assert!(
+                research.contains(&hex),
+                "docs/RESEARCH.md missing {} ({hex})",
+                known.value.name
+            );
+        }
+    }
 }

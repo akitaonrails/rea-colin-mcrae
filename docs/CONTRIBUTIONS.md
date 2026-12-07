@@ -345,7 +345,7 @@ attached or linked.
 - **Target:** PCGamingWiki: Colin McRae Rally, "Input settings".
 - **Applies to:** `Rally.exe` EU v1.5 (SHA-256
   `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`,
-  Polish eXtra Klasyka `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb`,
+  Polish eXtra Klasyka `5f060a81d2272b153ee9145340b10b053a50c58a916be2a4183a3f3613b34087`,
   and the community-patched
   `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
 - **Status:** draft. Evidence: THIN_APP_PLAN F28; RUNTIME_NOTES 2026-12-01 (Wine native-x86 cave tests and headless gamescope Control Setup / Button Setup run).
@@ -359,7 +359,7 @@ attached or linked.
 - **Target:** PCGamingWiki: Colin McRae Rally, "Issues fixed (Linux)".
 - **Applies to:** `Rally.exe` EU v1.5 (SHA-256
   `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`,
-  Polish eXtra Klasyka `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb`,
+  Polish eXtra Klasyka `5f060a81d2272b153ee9145340b10b053a50c58a916be2a4183a3f3613b34087`,
   and the community-patched
   `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
 - **Status:** draft. Evidence: THIN_APP_PLAN F29; RUNTIME_NOTES 2026-12-01 (headless gamescope under Wine 11 and GE-Proton 11-1 in Steam Linux Runtime sniper).
