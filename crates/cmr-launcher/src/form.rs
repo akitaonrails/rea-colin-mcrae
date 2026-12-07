@@ -13,7 +13,7 @@ use rea_launcher::display::{STEAM_DECK_SCREEN, landscape};
 
 use rea_launcher::wheel::dinput::Mode;
 
-use crate::config::{self, HdArt, Scaler, Settings, TextureFilter};
+use crate::config::{self, HdArt, Scaler, Settings, TextureFilter, Units};
 
 /// The picture settings the look presets cover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,6 +225,8 @@ pub struct Form {
     pub saves: String,
     /// The game's language (`None`: the game keeps its own).
     pub language: Option<String>,
+    /// The race HUD's speed units (`None`: by the game's language).
+    pub units: Option<Units>,
     pub picture: Picture,
     /// Remembered so a look picked by name stays picked even when its
     /// values match another (and "Custom" stays open while editing).
@@ -324,6 +326,7 @@ impl Form {
             game: path(&s.game),
             saves: path(&s.saves),
             language: s.language.clone(),
+            units: s.units,
             picture,
             look: Form::look_of(&picture, screen),
             rumble: s.rumble_strength(),
@@ -456,6 +459,7 @@ impl Form {
         put("game", path(&self.game));
         put("saves", path(&self.saves));
         put("language", self.language.clone());
+        put("units", self.units.map(|u| u.key().into()));
         put("resolution", p.resolution.map(|(w, h)| format!("{w}x{h}")));
         put("widescreen", p.widescreen.then(|| "true".into()));
         put(

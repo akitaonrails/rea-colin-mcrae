@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use rea_launcher::wheel::dinput::Setup;
 
-use crate::config::{HdArt, Settings};
+use crate::config::{HdArt, Settings, Units};
 use crate::fixes::{self, FixSet};
 use crate::{CheckedWrite, fill_data, registry};
 
@@ -168,6 +168,23 @@ pub fn plan(settings: &Settings, env: &Env) -> Plan {
             fix: "F10",
             log: Some(format!("F10 race resolution {w}x{h}")),
             parts: vec![(Target::Cave(fixes::F10_SIZE), le(&[w, h]))],
+        });
+    }
+    if let Some(units) = settings.units {
+        // F30's code is the km/h variant; the imperial choice swaps the
+        // three branches back to the game's English path.
+        let (label, speed) = match units {
+            Units::Mph => ([0x90, 0x90], [0xeb, 0x0e]),
+            Units::Kmh => ([0xeb, 0x3b], [0x90, 0x90]),
+        };
+        fills.push(Fill {
+            fix: "F30",
+            log: Some(format!("F30 speed units {}", units.key())),
+            parts: vec![
+                (Target::Image(fixes::F30_LABEL), label.to_vec()),
+                (Target::Image(fixes::F30_CLASSIC), speed.to_vec()),
+                (Target::Image(fixes::F30_COMMON), speed.to_vec()),
+            ],
         });
     }
 
@@ -342,6 +359,59 @@ mod tests {
     }
 
     #[test]
+    fn speed_units_reach_f30_branches() {
+        for (units, label, speed) in [
+            ("kmh", [0xeb, 0x3b], [0x90, 0x90]),
+            ("mph", [0x90, 0x90], [0xeb, 0x0e]),
+        ] {
+            let s = settings(&format!("units = {units}\n"));
+            let p = plan(&s, &WINDOWS);
+            let f30 = p
+                .fills
+                .iter()
+                .find(|f| f.fix == "F30")
+                .unwrap_or_else(|| panic!("{units}: F30 filled"));
+            assert_eq!(
+                f30.parts,
+                [
+                    (Target::Image(fixes::F30_LABEL), label.to_vec()),
+                    (Target::Image(fixes::F30_CLASSIC), speed.to_vec()),
+                    (Target::Image(fixes::F30_COMMON), speed.to_vec()),
+                ]
+            );
+            let expected = format!("F30 speed units {units}");
+            assert_eq!(f30.log.as_deref(), Some(expected.as_str()));
+            assert!(!p.skip.contains(&"F30"));
+        }
+        let none = plan(&Settings::default(), &WINDOWS);
+        assert!(none.skip.contains(&"F30"));
+        assert!(none.fills.iter().all(|f| f.fix != "F30"));
+    }
+
+    #[test]
+    fn the_units_fill_replaces_the_f30_writes() {
+        let metric = |address| CheckedWrite {
+            write: fixes::Write {
+                fix: "F30",
+                address,
+                bytes: vec![0xeb, 0x3b],
+                in_image: true,
+            },
+            original: Vec::new(),
+        };
+        let mut writes = vec![
+            metric(fixes::F30_LABEL),
+            metric(fixes::F30_CLASSIC),
+            metric(fixes::F30_COMMON),
+        ];
+        let p = plan(&settings("units = mph\n"), &WINDOWS);
+        p.fill(&mut writes, 0);
+        assert_eq!(writes[0].write.bytes, [0x90, 0x90], "MPH inset");
+        assert_eq!(writes[1].write.bytes, [0xeb, 0x0e], "classic: mph");
+        assert_eq!(writes[2].write.bytes, [0xeb, 0x0e], "common: mph");
+    }
+
+    #[test]
     fn hd_art_reads_the_set_for_the_resolution() {
         let s = settings("hd_art = on\nresolution = 3840x2160\n");
         let p = plan(&s, &WINDOWS);
@@ -398,6 +468,7 @@ mod tests {
         let base = plan(&Settings::default(), &WINDOWS);
         let cases = [
             ("language", "french"),
+            ("units", "kmh"),
             ("look", "enhanced"),
             ("resolution", "1920x1080"),
             ("widescreen", "on"),

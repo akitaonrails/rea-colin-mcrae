@@ -63,6 +63,7 @@ and applied in memory, the hook library's included; each has a draft in
 | F27 | HD 2D art, including the native-Windows dgVoodoo2 fixes (the game's BMP row stride, the palette count of RGB textures, 8-bit twins, the 4096 texture limit, front-end surface copies, parallel composition) | **Our own** (draft C22) |
 | F28 | In-game Control Setup, Analogue Setup and Button Setup exit cleanly on Escape / Back, Escape cancels button capture, and directions stay off driving-button slots | **Our own** (draft C23) |
 | F29 | Codemasters/legal splash screen flips to the screen on GPU compositors and Proton | **Our own** (draft C24) |
+| F30 | The race HUD's speed units can be chosen (mph or km/h) instead of following the language | **Our own** (draft C25) |
 
 ## Editions
 
