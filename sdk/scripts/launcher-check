@@ -191,8 +191,8 @@ rule() {
       WHY='launcher-release takes the release notes from the CHANGELOG section of the tag. notes: generate replaces them with GitHub'"'"'s commit list, and CMR4 v0.4.0 went out with only a "Full Changelog" link.'
       FIX='remove notes: generate from the launcher-release call in build.yml; keep a "## [X.Y.Z]" CHANGELOG section per release' ;;
     watch-pins) SEV=error
-      WHY='The weekly upstream watch compares the checksum of the file the latest release uploads with the pin. A pin of anything else (a commit or tag archive of the same release) never matches, so the watch reported CMR3'"'"'s vkBasalt 0.3.2.10 as an update to itself every week.'
-      FIX='pin the file the release uploads (https://github.com/OWNER/REPO/releases/download/TAG/FILE), or take the component out of the watch list when its releases upload nothing (sdk/docs/playbooks/community-components.md)' ;;
+      WHY='The weekly upstream watch compares the checksum of the first release asset matching the pattern with the pin. A pin of a commit or tag archive never matches (CMR3'"'"'s vkBasalt 0.3.2.10), and a pattern that omits the pinned file'"'"'s platform or architecture token matches another platform'"'"'s upload first (CMR4'"'"'s innoextract matched Linux, Initial D'"'"'s flycast-win matched macOS).'
+      FIX='pin the file the release uploads (https://github.com/OWNER/REPO/releases/download/TAG/FILE) and give packaging/upstream-watch.txt a pattern that matches the pinned filename while keeping its platform/architecture tokens (e.g. innoextract-*-windows.zip, flycast-win64-*.zip)' ;;
     unwatched-pins) SEV=warn
       WHY='A pinned component nobody watches falls behind silently: CMR4 still bundles Xidi 4.3.1 while Xidi 5 changed its files and settings, and only CMR3, which runs the watch, heard of it.'
       FIX='add the component to packaging/upstream-watch.txt (name owner/repo asset, where asset is a prefix or a * pattern) and call the SDK upstream-watch.yml from .github/workflows/watch-upstream.yml (templates/launcher has both)' ;;
@@ -752,17 +752,46 @@ for f in $WATCH_PINS packaging/third-party.txt packaging/*.pins; do [ -f "$f" ] 
 SELF=$(git config --get remote.origin.url 2>/dev/null | sed -n 's|.*github\.com[:/]\([^/]*/[^/]*\)$|\1|p' | sed 's/\.git$//')
 : > "$T/watched"
 if [ -n "$WATCH_LIST" ] && [ -f "$WATCH_LIST" ]; then
-  awk '{ sub(/\r$/, "") } !/^[ \t]*(#|$)/ { print FNR, $1, $2 }' "$WATCH_LIST" > "$T/watched"
-  while read -r n name repo; do
+  awk '{ sub(/\r$/, "") } !/^[ \t]*(#|$)/ { print FNR, $1, $2, $3 }' "$WATCH_LIST" > "$T/watched"
+  while read -r n name repo pat; do
     pin=$(awk -v n="$name" '{ sub(/\r$/, "") } $1 == n { print FNR, $2; exit }' "$WATCH_PINS" 2>/dev/null)
     if [ -z "$pin" ]; then
       emit watch-pins "$WATCH_LIST:$n" "$name has no pin in $WATCH_PINS"
       continue
     fi
-    case ${pin#* } in
+    purl=${pin#* }
+    case $purl in
       "https://github.com/$repo/releases/download/"*) ;;
-      *) emit watch-pins "$WATCH_PINS:${pin%% *}" "$name is watched in $repo but pinned to ${pin#* }, not a file its releases upload, so the watch reports it as changed every week" ;;
+      *) emit watch-pins "$WATCH_PINS:${pin%% *}" "$name is watched in $repo but pinned to $purl, not a file its releases upload, so the watch reports it as changed every week"; continue ;;
     esac
+    asset=${purl##*/}
+    if [ -z "${pat:-}" ]; then
+      emit watch-pins "$WATCH_LIST:$n" "$name has no asset prefix or pattern"
+      continue
+    fi
+    pat_issue=$(awk -v a="$asset" -v p="$pat" 'BEGIN {
+      re = p
+      has_star = index(re, "*") > 0
+      gsub(/[.+?^${}()|\[\]\\]/, "\\\\&", re)
+      gsub(/\*/, ".*", re)
+      if (!has_star) re = re ".*"
+      if (a !~ ("^" re "$")) {
+        printf "pattern '\''%s'\'' does not match pinned asset '\''%s'\''", p, a
+        exit
+      }
+      la = tolower(a); lp = tolower(p)
+      n = split(la, parts, /[-_.]/)
+      for (i = 1; i <= n; i++) {
+        t = parts[i]
+        if (t ~ /^(windows|win32|win64|linux|macos|darwin|x86_64|x64|amd64|i686|aarch64|arm64)$/ && index(lp, t) == 0) {
+          printf "pattern '\''%s'\'' drops platform token '\''%s'\'' from pinned asset '\''%s'\'', so another platform upload can match first", p, t, a
+          exit
+        }
+      }
+    }')
+    if [ -n "$pat_issue" ]; then
+      emit watch-pins "$WATCH_LIST:$n" "$name: $pat_issue"
+    fi
   done < "$T/watched"
 elif [ -n "$WATCH_WF" ]; then
   emit watch-pins "$WATCH_WF" "no watch list ${WATCH_LIST:-packaging/upstream-watch.txt}"

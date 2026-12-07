@@ -23,7 +23,7 @@
 #   REA_GAMESCOPE_HEADLESS  1: gamescope --backend headless (no window on
 #                        the desktop; real-game tests)
 
-REA_SDK_VERSION=0.13.0
+REA_SDK_VERSION=0.14.1
 
 # --- configuration -------------------------------------------------------------
 # Every configuration variable the library reads. Sourcing unsets them, so

@@ -5,6 +5,22 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.14.1`.
+
+### Fixed
+
+- On Windows, when starting `Rally.exe` fails with `os error 740`
+  (`ERROR_ELEVATION_REQUIRED`, from a Windows compatibility rule or installer
+  heuristic), the launcher now retries once with `__COMPAT_LAYER=RunAsInvoker`
+  in the child's environment while keeping `HIGHDPIAWARE`. If Windows still
+  refuses to start the game because `"Run this program as an administrator"`
+  is turned on in `Properties -> Compatibility`, the error says which file to
+  uncheck ([#12](https://github.com/akitaonrails/rea-colin-mcrae/issues/12)).
+- Corrected the Polish eXtra Klasyka (2003) v1.5 `Rally.exe` SHA-256 listed in
+  `docs/RESEARCH.md` and `docs/CONTRIBUTIONS.md` to match `edition.rs`.
+
 ## [0.12.0] - 2026-12-06
 
 ### Added

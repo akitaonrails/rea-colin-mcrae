@@ -220,8 +220,52 @@ strength (`ffb::game_strength`; a hub feeding the game passes
 `feeder::Tuning { direct_drive_gain: None, .. }` once the player has set
 one, or that strength is ignored on such a base), and remember that a steering lock
 narrower than the wheel's rotation multiplies the stiffness of the
-game's centring force by `ffb::centring_gain` (4× for 1080° at 270°):
-lowering the strength or widening the lock both calm an oscillation.
+game's centring force by `ffb::centring_gain` (4× for 1080° at 270°).
+
+### Shaping a game's forces
+
+Strength and lock change how stiff the game's centring is; they do not
+stop it oscillating. A game that pushes the wheel back in proportion to
+the steering it read (SEGA Rally 3 and Daytona Championship USA through
+windowsarcadeloader's port byte) closes the centring loop through its
+own 60 Hz frame and the pipes both ways: a spring that acts tens of
+milliseconds late. With no damping, a late spring pumps energy into the
+wheel at any strength. The cabinets' geared, belted motors damped it; a
+direct-drive base does not, and a Fanatec CSL DD rocked from lock to lock
+until its own protection cut it out (rea-teknoparrot-sega-series#6).
+
+So `feeder::Tuning` shapes the game's own forces as Wanszai's wrappers
+shape a drive board's (`ffb::Shaping`, `ffb::GameShaper`): the constant
+force slew-limited at 16 full scales a second, and a damper and friction
+always under it (the game's own when it asks for more), scaled with the
+strength so the loop is as stable at 50 % as at 100 %. Geared and belted
+wheels get Daytona USA 2's stopped-car damper (0.05); direct-drive bases
+the 0.30 his wrappers reach at top speed, which the plant model in
+`ffb`'s tests needs to settle a late centring on a base with no damping
+of its own (a geared wheel's 0.05 does not). The floors start once the
+game has sent force feedback, so a game without a motor leaves the wheel
+alone. A hub that wants the game's forces untouched sets
+`shaping`/`direct_drive_shaping` to `Shaping::NONE`.
+
+What Wanszai's PC wrappers do (from rea-rad-mobile's
+`docs/WANSZAI_WHEELS.md`, which has the evidence):
+
+- Sega Rally, Virtua Racing, Ridge Racer Collection: autocentre off, a
+  constant force plus friction (and a damper), parameters re-sent only on
+  change, a keepalive; Virtua Racing slew-limits the decoded drive board
+  to 120 ms.
+- Daytona USA 2 and Scud Race (`ffb2.c`): a haptic thread at 500 Hz
+  (250 Hz when updates are slow). In LEGACY mode the board's centring
+  command is played as a constant force computed in that thread from the
+  wheel's position read that tick (`-position × spring`), with a 0.05
+  damper: the spring loop never goes through the game's frame. In MODERN
+  mode the force is slew-limited (8, 16 or 40 full scales a second,
+  default 16), with a damper from 0.05 stopped to 0.30 at 200 km/h,
+  friction 0.04, and a force re-sent only when it moves by more than
+  0.002 (else every 100 ms).
+
+We cannot move the game's centring into our thread (the port byte is the
+sum of everything the game wants), hence the damper.
 
 ## DirectInput games: the launcher's side
 

@@ -11,14 +11,14 @@ license = "MIT OR Apache-2.0"
 sha2 = "0.11.1"
 windows-sys = "0.61"
 # The shared launcher SDK; bump the tag here and rerun scripts/sdk-sync.
-rea-launcher = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.13.0" }
-rea-launcher-win32 = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.13.0" }
-rea-launcher-ui = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.13.0" }
-rea-launcher-build = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.13.0" }
+rea-launcher = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.14.1" }
+rea-launcher-win32 = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.14.1" }
+rea-launcher-ui = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.14.1" }
+rea-launcher-build = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.14.1" }
 # The in-game wheel layer, rea_dinput.dll, shipped next to CMRLauncher.exe
 # for the wheel's pedals (issue #11). Without `dll` here: the DLL is built
 # on its own (`--profile dll --features cmr-launcher/layer-dlls`).
-rea-launcher-dinput = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.13.0", default-features = false }
+rea-launcher-dinput = { git = "https://github.com/akitaonrails/rea-launcher-sdk", tag = "v0.14.1", default-features = false }
 
 [profile.release.package.cmr-hooks]
 # The front end's HD compositor runs per screen pixel (fe_compose).
