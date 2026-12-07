@@ -5,6 +5,12 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Added
+
+- Speed units: a new `units` option (`mph` or `kmh`, Picture tab) overrides the
+  race HUD's language default, so English gameplay can show km/h (and the
+  other languages can show mph) in both the common and classic gauges.
+
 ## [0.12.0] - 2026-12-06
 
 ### Added

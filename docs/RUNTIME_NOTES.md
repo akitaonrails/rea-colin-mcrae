@@ -4,6 +4,28 @@ Observations from running the user's own game. Each entry: date, setup, what
 was seen. Static facts live in the parked reconstruction's documents (kept outside this repository) and local notes.
 
 
+## 2026-12-07: speed units (F30) — static wiring; real-game check pending
+
+The `units` option (`mph`/`kmh`, Picture tab) patches three branches in
+`FUN_0045f530` and `FUN_00464130`: the `MPH`/`KPH` inset at `0x45f604` and
+the two `qmul(speed, 0x19c28)` km/h multipliers at `0x464244`/`0x464338`.
+The addresses and the two gauge paths come from the parked reconstruction
+(`rea.official-eu.race-hud-prepare`), and the bytes were checked against the
+community-patched EU v1.5 executable. The override ran in the real game on
+2026-12-07 (owner's desktop, AppImage Wine 11.21, Original look: 640×480,
+no HD art): the owner tested the speeds in Rally School and they are
+correct. English with `units = kmh` shows the KPH inset and km/h numbers;
+the number is the mph value times 1.609344, truncated (30 → 48, 50 → 80,
+100 → 160). The Enhanced look's 1920×1080 stage is black on this host
+without gamescope; that is the separate display-mode path, not F30.
+
+Rally School is enough to compare the multiplier without a full stage: drive
+at a steady speed, note the number with `units = mph`, then repeat at the
+same speed with `units = kmh`. A number that changed by 1.8× would mean the
+classic gauge's `speed * 180 / 100` was read as the display value rather
+than the needle position; a label that stayed `MPH` would mean only the
+multiplier branch took the patch. Neither happened in the owner's run.
+
 ## 2026-12-06: issue #7, Direct3D 11 with fast video memory access — confirmed by the reporter on Windows 10
 
 Issue #7's reporter (Windows 10, Radeon RX Vega 56, two monitors, 1920x1080

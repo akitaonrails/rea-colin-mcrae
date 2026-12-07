@@ -172,9 +172,9 @@ pub static COMMUNITY_EU_15: FixSet = FixSet {
 };
 
 /// The fixes both EU v1.5 executables take.
-static EU_15_SHARED: [Fix; 24] = [
+static EU_15_SHARED: [Fix; 25] = [
     F6, F7, F8, F9, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25,
-    F26, F27, F28, F29,
+    F26, F27, F28, F29, F30,
 ];
 
 /// Official EU v1.5 (`0eb6ea96…`).
@@ -1834,6 +1834,38 @@ const F29: Fix = Fix {
     ],
 };
 
+/// `FUN_0045f530` picks the race HUD's unit label from the language bits
+/// (`DAT_00d3ca80 + 0x18 & 7`): the `revs/640x480.bmp` atlas holds `MPH` at
+/// (111,20,18,9) and `KPH` at (148,20,17,8); the `jne` at `F30_LABEL` takes
+/// the metric branch. `FUN_00464130` multiplies the HUD speed by 0x19c28
+/// (km/h per mph) in the same two gauge paths (`F30_CLASSIC` and
+/// `F30_COMMON`), and each `je` skips that when the language is English.
+/// F30 makes all three branches mean `units = kmh`; the plan's fill swaps
+/// the bytes for `units = mph`.
+pub const F30_LABEL: u32 = 0x0045_f604;
+pub const F30_CLASSIC: u32 = 0x0046_4244;
+pub const F30_COMMON: u32 = 0x0046_4338;
+
+const F30: Fix = Fix {
+    id: "F30",
+    what: "the race HUD's speed units are the units setting (mph or km/h)",
+    optional: true,
+    code: &[
+        Piece {
+            at: At::Image(F30_LABEL),
+            ops: &[Op::Raw(&[0xeb, 0x3b])], // jmp: always the KPH inset
+        },
+        Piece {
+            at: At::Image(F30_CLASSIC),
+            ops: &[Op::Raw(&[0x90, 0x90])], // fall through: metric multiplier
+        },
+        Piece {
+            at: At::Image(F30_COMMON),
+            ops: &[Op::Raw(&[0x90, 0x90])], // fall through: metric multiplier
+        },
+    ],
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1857,7 +1889,7 @@ mod tests {
         let ids: Vec<_> = OFFICIAL_EU_15.all().map(|f| f.id).collect();
         let expected: Vec<_> = (1..=ids.len()).map(|i| format!("F{i}")).collect();
         assert_eq!(ids, expected);
-        assert_eq!(ids.len(), 29);
+        assert_eq!(ids.len(), 30);
     }
 
     #[test]
@@ -2479,7 +2511,7 @@ mod tests {
     fn only_optional_fixes_can_be_skipped() {
         let skip = [
             "F6", "F7", "F10", "F11", "F12", "F13", "F14", "F16", "F17", "F18", "F19", "F20",
-            "F21", "F22", "F23", "F24", "F25", "F26", "F27", "F1", "F28", "F29",
+            "F21", "F22", "F23", "F24", "F25", "F26", "F27", "F1", "F28", "F29", "F30",
         ];
         let ids: Vec<_> = OFFICIAL_EU_15.active(&skip).map(|f| f.id).collect();
         assert_eq!(
@@ -2496,6 +2528,13 @@ mod tests {
                 .all(|w| w.fix != "F6")
         );
         assert_eq!(COMMUNITY_EU_15.cave_size(&skip), F15_CAVE + 21);
+    }
+
+    #[test]
+    fn f30_makes_the_hud_units_branches_metric() {
+        assert_eq!(at(F30_LABEL), [0xeb, 0x3b], "KPH inset, not MPH");
+        assert_eq!(at(F30_CLASSIC), [0x90, 0x90], "classic gauge: metric");
+        assert_eq!(at(F30_COMMON), [0x90, 0x90], "common gauge: metric");
     }
 
     #[test]

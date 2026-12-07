@@ -6,6 +6,7 @@ CMRLauncher [options]
   --saves <folder>                                  Saves
   --runtime <folder>                                Runtime folder
   --language ENGLISH|FRENCH|GERMAN|SPANISH|ITALIAN  Language
+  --units mph|kmh                                   Speed units
   --look original|enhanced|steam_deck               Look
   --resolution <WxH>                                Race resolution
   --widescreen on|off                               Widescreen
