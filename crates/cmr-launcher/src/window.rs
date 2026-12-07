@@ -19,7 +19,7 @@ use rea_launcher_ui::window::Layout;
 
 use rea_launcher::wheel::dinput::Mode;
 
-use crate::config::{self, Scaler, Settings, TextureFilter};
+use crate::config::{self, Scaler, Settings, TextureFilter, Units};
 use crate::edition;
 use crate::form::{self, Form, Layout as Buttons, Look, Picture};
 use crate::look::{self, ERROR, GOLD, INK, MUTED};
@@ -576,6 +576,12 @@ fn picture_tab(ui: &mut egui::Ui, state: &mut State) {
             .find(|s| s.key() == scaler)
             .unwrap_or(Scaler::Linear);
     }
+    let units = [
+        (None, "By language".to_string()),
+        (Some(Units::Mph), "MPH".to_string()),
+        (Some(Units::Kmh), "KM/H".to_string()),
+    ];
+    option_chips(ui, "units", &chips_of(&units), &mut state.form.units);
     if state.form.picture != before {
         state.form.look = Form::look_of(&state.form.picture, state.screen);
     }
@@ -817,6 +823,12 @@ mod tests {
                 "{key}"
             );
         }
+        let units = config::option("units");
+        let node = ui.get_by_role_and_label(Role::RadioGroup, units.label);
+        assert_eq!(
+            testing::description(&node).as_deref(),
+            Some(units.description)
+        );
         for key in ["widescreen", "smooth_distance", "hd_art"] {
             let row = config::option(key);
             let node = ui.get_by_role_and_label(Role::Switch, row.label);
@@ -954,6 +966,23 @@ mod tests {
             false,
         );
         assert_eq!(saved(&ui).wheel, Some(Mode::Off));
+    }
+
+    #[test]
+    fn the_speed_units_choice_saves_and_is_the_game_by_default() {
+        let mut ui = open(None, false);
+        assert_eq!(saved(&ui).units, None);
+        tab(&mut ui, "Picture");
+        press(&mut ui, Role::RadioButton, "KM/H");
+        let s = saved(&ui);
+        assert_eq!(s.units, Some(Units::Kmh));
+        assert!(!s.skipped_fixes().contains(&"F30"));
+        press(&mut ui, Role::RadioButton, "MPH");
+        assert_eq!(saved(&ui).units, Some(Units::Mph));
+        press(&mut ui, Role::RadioButton, "By language");
+        let s = saved(&ui);
+        assert_eq!(s.units, None, "as the game: not written");
+        assert!(s.skipped_fixes().contains(&"F30"));
     }
 
     #[test]

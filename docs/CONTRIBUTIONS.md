@@ -47,6 +47,7 @@ files to download from elsewhere. The addresses are for the EU v1.5
 | C22 | F27: HD 2D art | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F27 (1080p and 4K: HUD and menus from twins); native Windows 11 + dgVoodoo2 2.87.6: the game's 4-pixel BMP row stride, the unset palette count of RGB textures, 8-bit twins for palettized-texture devices, the 4096 texture limit and the front-end surface copies fixed (RUNTIME_NOTES 2026-11-03) | draft |
 | C23 | F28: Escape backs out of Control Setup and Button Setup, and capture ignores stray directions | PCGamingWiki: Colin McRae Rally, Input settings | THIN_APP_PLAN F28; RUNTIME_NOTES 2026-12-01 (Wine native-x86 cave tests and headless gamescope Control Setup / Button Setup run) | draft |
 | C24 | F29: Codemasters/legal splash screen shows under Proton and gamescope | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F29; RUNTIME_NOTES 2026-12-01 (headless gamescope under Wine 11 and GE-Proton 11-1 in Steam Linux Runtime sniper) | draft |
+| C25 | F30: The race HUD's speed units can be mph or km/h instead of following the language | PCGamingWiki: Colin McRae Rally, Video settings (units) | THIN_APP_PLAN F30; the two gauge paths are recovered in the parked reconstruction (`rea.official-eu.race-hud-prepare`); the owner tested Rally School speeds in the real game (numbers correct, MPH → KPH) | draft |
 
 ## Drafts
 
@@ -367,3 +368,16 @@ attached or linked.
 > **Codemasters/legal splash screen under Proton and gamescope.** The start-up copyright screen (`0x4c2fb0`) blits straight to the DirectDraw surfaces without calling `Flip`, so GPU-backed `wined3d` under Proton and gamescope never commits the frame and shows a black screen until the menus load. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
 > when it starts the game (the files on disk are not changed): the game's present routine (`0x498660`) runs right after the splash screen is drawn.
 > Technical note: legal splash call `0x4c1e5f` (EU v1.5).
+
+### C25: The race HUD's speed units can be chosen (F30)
+
+- **Target:** PCGamingWiki: Colin McRae Rally, "Video settings" (units).
+- **Applies to:** `Rally.exe` EU v1.5 (SHA-256
+  `0eb6ea9652219b9a35c0a6134bf0cdf316dce21215b724cdfc10ba85eb95982a`,
+  Polish eXtra Klasyka `5f060a817158080230a79a4ad67da83c1738da13540328af160c76efad3990cb`,
+  and the community-patched
+  `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
+- **Status:** draft. Evidence: THIN_APP_PLAN F30; the HUD preparation and the common gauge's unit inset are recovered in the parked reconstruction (`rea.official-eu.race-hud-prepare`), and the owner tested the Rally School speeds in the real game on 2026-12-07 (numbers correct, MPH → KPH inset).
+
+> **The race HUD's speed units.** The HUD takes its units from the game's language: English shows mph, French/German/Spanish/Italian show km/h. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] can override that: the launcher's `units` setting forces mph or km/h, with the matching `MPH`/`KPH` label on the common gauge and the matching speed in both gauge paths.
+> Technical note: the label branch `0x45f604` (the `MPH`/`KPH` inset at (111,20,18,9)/(148,20,17,8) of `images/osdnew/revs/640x480.bmp`); the km/h multiplier branches `0x464244` and `0x464338` (`qmul(speed, 0x19c28)`) (EU v1.5).

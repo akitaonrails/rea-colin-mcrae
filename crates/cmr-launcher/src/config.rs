@@ -25,6 +25,9 @@ pub struct Settings {
     /// Where the player's saves live (see [`OPTIONS`]).
     pub saves: Option<PathBuf>,
     pub language: Option<String>,
+    /// The race HUD's speed units (fix F30); unset follows the game's
+    /// language.
+    pub units: Option<Units>,
     /// A look's name ([`LOOKS`]): its picture values for every picture
     /// setting not given (see `form::with_look`).
     pub look: Option<&'static str>,
@@ -187,6 +190,28 @@ impl TextureFilter {
     }
 }
 
+/// `units`: the race HUD's speed units, overriding the game's language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Units {
+    Mph,
+    Kmh,
+}
+
+impl Units {
+    pub const ALL: [Units; 2] = [Units::Mph, Units::Kmh];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Units::Mph => "mph",
+            Units::Kmh => "kmh",
+        }
+    }
+
+    fn from_key(v: &str) -> Option<Units> {
+        Units::ALL.into_iter().find(|u| u.key() == v)
+    }
+}
+
 pub const FILE_NAME: &str = "launcher.cfg";
 
 /// `resolution = original` (or `off`): the game's own sizes (used to
@@ -206,6 +231,7 @@ pub const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("SPANISH", "Español"),
     ("ITALIAN", "Italiano"),
 ];
+pub const UNITS: &[(&str, &str)] = &[("mph", "MPH"), ("kmh", "KM/H")];
 pub const FILTERS: &[(&str, &str)] = &[
     ("original", "Original"),
     ("smooth", "Smooth"),
@@ -258,6 +284,14 @@ pub const OPTIONS: &[OptionSpec] = &[
     )
     .with_example("ENGLISH")
     .launcher_only(),
+    OptionSpec::new(
+        "units",
+        Kind::Choice(UNITS),
+        "Speed units",
+        "The speed the race HUD shows: by the game's language (mph in English, km/h in the \
+         others), or always mph or km/h.",
+    )
+    .with_example("kmh"),
     OptionSpec::new(
         "look",
         Kind::Choice(LOOKS),
@@ -529,6 +563,7 @@ impl Settings {
             "runtime" => self.runtime = Some(text(value)?.into()),
             "saves" => self.saves = Some(text(value)?.into()),
             "language" => self.language = Some(choice(value, |c| Some(c.to_string()))?),
+            "units" => self.units = Some(choice(value, Units::from_key)?),
             "look" => {
                 self.look = Some(choice(value, |c| {
                     LOOKS.iter().find(|(v, _)| *v == c).map(|(v, _)| *v)
@@ -594,6 +629,7 @@ impl Settings {
             runtime: over.runtime.or(self.runtime),
             saves: over.saves.or(self.saves),
             language: over.language.or(self.language),
+            units: over.units.or(self.units),
             look: over.look.or(self.look),
             close_quits: over.close_quits.or(self.close_quits),
             gamepad_axes: over.gamepad_axes.or(self.gamepad_axes),
@@ -743,6 +779,9 @@ impl Settings {
         if !self.hd_on() {
             skip.push("F27");
         }
+        if self.units.is_none() {
+            skip.push("F30");
+        }
         skip
     }
 }
@@ -830,6 +869,8 @@ mod tests {
         assert_eq!(s.game, Some(PathBuf::from(r"D:\Games\CMR")));
         assert_eq!(s.language.as_deref(), Some("GERMAN"));
         assert!(args(&["--language", "klingon"]).is_err());
+        assert_eq!(args(&["--units", "kmh"]).unwrap().units, Some(Units::Kmh));
+        assert!(args(&["--units", "miles"]).is_err());
         assert!(args(&["--game"]).is_err());
         assert!(args(&["--bogus"]).is_err());
     }
@@ -955,7 +996,7 @@ mod tests {
         assert_eq!(
             s.skipped_fixes(),
             [
-                "F6", "F7", "F14", "F21", "F23", "F18", "F19", "F20", "F22", "F27"
+                "F6", "F7", "F14", "F21", "F23", "F18", "F19", "F20", "F22", "F27", "F30"
             ]
         );
         let s = args(&["--fps-limit", "120", "--vsync", "off"]).unwrap();
@@ -1004,7 +1045,8 @@ mod tests {
         assert_eq!(
             s.skipped_fixes(),
             [
-                "F10", "F13", "F16", "F11", "F12", "F25", "F17", "F18", "F19", "F20", "F22", "F27"
+                "F10", "F13", "F16", "F11", "F12", "F25", "F17", "F18", "F19", "F20", "F22", "F27",
+                "F30"
             ]
         );
         for row in spec::active(OPTIONS) {
@@ -1047,7 +1089,7 @@ mod tests {
         assert_eq!(
             saved.skipped_fixes(),
             [
-                "F6", "F7", "F14", "F21", "F23", "F11", "F18", "F19", "F20", "F22", "F27"
+                "F6", "F7", "F14", "F21", "F23", "F11", "F18", "F19", "F20", "F22", "F27", "F30"
             ]
         );
         let m = saved.merged(args(&["--game", r"C:\new"]).unwrap());
