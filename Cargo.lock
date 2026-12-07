@@ -299,7 +299,7 @@ dependencies = [
 
 [[package]]
 name = "cmr-launcher"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "cmr-hdpack",
  "png",
