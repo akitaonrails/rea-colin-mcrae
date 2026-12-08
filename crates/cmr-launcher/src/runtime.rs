@@ -84,6 +84,55 @@ pub fn save_dir(runtime: &Path) -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Files every installed copy of Colin McRae Rally carries and needs at
+/// startup: `qmixer.dll` is a static audio import of `Rally.exe`, and
+/// `ini\loading.pal` is opened unconditionally before the first frame
+/// (`FUN_00498910` dereferences null at `0x49893a` when it is missing).
+pub const REQUIRED_FILES: &[(&str, &[&str])] = &[
+    ("qmixer.dll", &["qmixer.dll"]),
+    ("ini\\loading.pal", &["ini", "loading.pal"]),
+];
+
+fn has_rel_file(root: &Path, parts: &[&str]) -> bool {
+    let mut cur = root.to_path_buf();
+    for (i, part) in parts.iter().enumerate() {
+        let Some(next) = paths::find_ignoring_case(&cur, part) else {
+            return false;
+        };
+        if i + 1 == parts.len() {
+            return next.is_file();
+        }
+        if !next.is_dir() {
+            return false;
+        }
+        cur = next;
+    }
+    false
+}
+
+/// Names of [`REQUIRED_FILES`] absent below `dir` (matched case-insensitively).
+pub fn missing_game_files(dir: &Path) -> Vec<&'static str> {
+    REQUIRED_FILES
+        .iter()
+        .filter_map(|&(display, parts)| (!has_rel_file(dir, parts)).then_some(display))
+        .collect()
+}
+
+/// Checks that `dir` holds the installed game files alongside `Rally.exe`, not
+/// a bare patch executable or an unextracted disc `Setup` folder (#12).
+pub fn check_installed(dir: &Path, edition_name: &str) -> Result<(), String> {
+    let missing = missing_game_files(dir);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Rally.exe ({edition_name}) is in {}, but the installed game files ({}) are missing there.\n\n\
+         If this is a patch folder or a disc Setup folder, install the game first and choose the installed game folder.",
+        dir.display(),
+        missing.join(", "),
+    ))
+}
+
 /// The mirror between the runtime's save folder and the player's saves
 /// folder. A file changed on one side since the last sync wins; with no
 /// record yet (the first run, or saves from launcher 0.7 and older, which
@@ -261,5 +310,34 @@ mod tests {
         assert!(rt.join("Game").join("pista ç.c3d").is_file());
         assert!(rea_launcher::paths::check_separate(&game, &game.join("rt")).is_err());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn check_installed_requires_qmixer_and_loading_palette_ignoring_case() {
+        let dir = temp("installed-check");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("Rally.exe"), b"exe").unwrap();
+
+        let err = check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5").unwrap_err();
+        assert!(err.contains("qmixer.dll, ini\\loading.pal"), "{err}");
+        assert!(err.contains("Setup folder"), "{err}");
+
+        fs::write(dir.join("QMIXER.DLL"), b"dll").unwrap();
+        let err = check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5").unwrap_err();
+        assert!(!err.contains("qmixer.dll"), "{err}");
+        assert!(err.contains("ini\\loading.pal"), "{err}");
+
+        // A regular file named `ini` is not a folder holding `loading.pal`.
+        fs::write(dir.join("INI"), b"not a dir").unwrap();
+        assert!(check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5").is_err());
+        fs::remove_file(dir.join("INI")).unwrap();
+
+        fs::create_dir_all(dir.join("INI")).unwrap();
+        fs::write(dir.join("INI").join("LOADING.PAL"), b"pal").unwrap();
+        assert_eq!(
+            check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5"),
+            Ok(())
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

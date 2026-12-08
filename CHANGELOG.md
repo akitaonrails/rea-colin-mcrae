@@ -5,6 +5,21 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Fixed
+
+- Refused incomplete game folders (such as a bare patch executable or an
+  unextracted disc `Setup` folder) when `qmixer.dll` or `ini\loading.pal` is
+  missing alongside `Rally.exe`, instead of starting the game into a startup
+  `0xC0000005` crash
+  ([#12](https://github.com/akitaonrails/rea-colin-mcrae/issues/12)).
+- Restored `cmrhooks.dll`'s unhandled-exception `crash.log` handler inside
+  `WinMain` after Windows `ShimEng` / CRT startup and wrote `crash.log` next to
+  the runtime `Rally.exe` regardless of the current working directory
+  ([#12](https://github.com/akitaonrails/rea-colin-mcrae/issues/12)).
+- Replaced the UTF-8 em dash in the generated `dgVoodoo.conf` comment header
+  with plain ASCII while continuing to recognize files written by earlier
+  releases.
+
 ## [0.12.1] - 2026-12-07
 
 ### Changed

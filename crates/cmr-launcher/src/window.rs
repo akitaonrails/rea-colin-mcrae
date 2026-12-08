@@ -101,9 +101,12 @@ pub fn check_game(folder: &str) -> Check {
     };
     match std::fs::read(&exe) {
         Ok(bytes) => match edition::identify(&bytes) {
-            Ok(e) => Check::Found {
-                name: e.name,
-                sha256: edition::to_hex(&edition::sha256(&bytes)),
+            Ok(e) => match crate::runtime::check_installed(dir, e.name) {
+                Ok(()) => Check::Found {
+                    name: e.name,
+                    sha256: edition::to_hex(&edition::sha256(&bytes)),
+                },
+                Err(problem) => Check::Problem(problem),
             },
             Err(digest) => Check::Unknown {
                 sha256: edition::to_hex(&digest),

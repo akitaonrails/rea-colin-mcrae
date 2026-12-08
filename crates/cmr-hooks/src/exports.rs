@@ -2114,7 +2114,6 @@ static mut DRAW_THREAD: u32 = 0;
 
 /// The crash handler that was there before ours (the game's, or none).
 static mut PREVIOUS_FILTER: Option<ExceptionFilter> = None;
-static mut FILTER_SET: bool = false;
 
 /// Motors off now (on a pause, outside races, when the game ends or
 /// crashes). The launcher also turns them off after the game exits.
@@ -2142,13 +2141,17 @@ pub fn stop_rumble() {
     }
 }
 
-/// Installs the crash handler once (on DLL attach or the first game update).
+/// Installs (or restores) the crash handler without chaining our own filter
+/// to itself if `ShimEng`, CRT startup, or another DLL overwrote it after
+/// `DLL_PROCESS_ATTACH`.
 fn install_crash_filter() {
-    // SAFETY: main/update thread statics, set once; a plain Win32 call.
+    // SAFETY: main/update thread statics; a plain Win32 call.
     unsafe {
-        if !*addr_of_mut!(FILTER_SET) {
-            *addr_of_mut!(FILTER_SET) = true;
-            *addr_of_mut!(PREVIOUS_FILTER) = SetUnhandledExceptionFilter(Some(crash_filter));
+        let prev = SetUnhandledExceptionFilter(Some(crash_filter));
+        let prev_addr = prev.map_or(0, |f| f as usize);
+        let ours_addr = crash_filter as *const () as usize;
+        if crate::crash::should_save_previous(prev_addr, ours_addr) {
+            *addr_of_mut!(PREVIOUS_FILTER) = prev;
         }
     }
 }
@@ -2366,6 +2369,7 @@ pub extern "stdcall" fn cmr_startup() {
     if STARTUP_DONE.swap(true, core::sync::atomic::Ordering::AcqRel) {
         return;
     }
+    install_crash_filter();
     hook_registry();
     // SAFETY: early in WinMain on the main thread before any window exists.
     unsafe {
@@ -2415,9 +2419,13 @@ unsafe fn write_crash_log(info: *mut u8) {
             line.text(name).hex(reg(off));
         }
         line.text(b"\r\n");
+        let mut exe = [0u8; 260];
+        let exe_len = GetModuleFileNameA(core::ptr::null_mut(), exe.as_mut_ptr(), 260) as usize;
+        let mut crash_buf = [0u8; 260];
+        let crash_path = crate::crash::log_path(&exe[..exe_len.min(exe.len())], &mut crash_buf);
         // GENERIC_WRITE, CREATE_ALWAYS
         let f = CreateFileA(
-            c"crash.log".as_ptr().cast(),
+            crash_path.as_ptr(),
             0x4000_0000,
             0,
             core::ptr::null_mut(),

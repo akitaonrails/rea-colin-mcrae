@@ -15,6 +15,7 @@
 //! (`canvas`). Display set-up and the 3D draw see the real screen.
 
 pub mod canvas;
+pub mod crash;
 pub mod depth;
 pub mod easing;
 pub mod fe_compose;

@@ -300,6 +300,14 @@ mod app {
             edition.name,
             edition::to_hex(&digest)
         ));
+        if let Err(text) = runtime::check_installed(&game, edition.name) {
+            if check_only {
+                log_line(&format!("check: {}", text.replace('\n', " ")));
+                note(&text, true);
+                return Ok(CHECK_FAILED);
+            }
+            return Err(text);
+        }
         let rt = settings
             .runtime
             .clone()
@@ -368,6 +376,7 @@ mod app {
         for w in &report.warnings {
             log_line(&format!("warning: {w}"));
         }
+        runtime::check_installed(&rt, edition.name)?;
         // The player's saves live outside the runtime copy; the game reads
         // and writes its own `save` folder, kept in step before and after.
         let saves = settings.saves.clone().unwrap_or_else(default_saves);
