@@ -156,7 +156,8 @@ only what changed. Your choices are remembered for next time.
 ## The settings window
 
 - **Play**: the game folder, the look and the saves folder.
-- **Picture**: each picture setting (and on Linux the scaler).
+- **Picture**: each picture setting, the HUD's speed units (not part of the
+  looks), and on Linux the scaler.
 - **Controls**: rumble with a **Test** button, the trigger and road feel
   switches, then the pad layout: **Modern**, **Original 1998** or
   **Custom**, with a button for each action.

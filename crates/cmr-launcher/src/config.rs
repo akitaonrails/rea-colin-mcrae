@@ -231,7 +231,7 @@ pub const LANGUAGE_CHOICES: &[(&str, &str)] = &[
     ("SPANISH", "Español"),
     ("ITALIAN", "Italiano"),
 ];
-pub const UNITS: &[(&str, &str)] = &[("mph", "MPH"), ("kmh", "KM/H")];
+pub const UNITS: &[(&str, &str)] = &[("mph", "mph"), ("kmh", "km/h")];
 pub const FILTERS: &[(&str, &str)] = &[
     ("original", "Original"),
     ("smooth", "Smooth"),

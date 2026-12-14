@@ -571,6 +571,13 @@ fn picture_tab(ui: &mut egui::Ui, state: &mut State) {
         p.smooth_distance = on == "on";
     }
     switch_row(ui, "hd_art", &mut p.hd_art);
+    // Before the Linux-only scaler, so the order is the same on every system.
+    let units = [
+        (None, "By language".to_string()),
+        (Some(Units::Mph), "mph".to_string()),
+        (Some(Units::Kmh), "km/h".to_string()),
+    ];
+    option_chips(ui, "units", &chips_of(&units), &mut state.form.units);
     if state.linux
         && let Some(scaler) = spec_choice(ui, "scaler", state.form.scaler.key())
     {
@@ -579,12 +586,6 @@ fn picture_tab(ui: &mut egui::Ui, state: &mut State) {
             .find(|s| s.key() == scaler)
             .unwrap_or(Scaler::Linear);
     }
-    let units = [
-        (None, "By language".to_string()),
-        (Some(Units::Mph), "MPH".to_string()),
-        (Some(Units::Kmh), "KM/H".to_string()),
-    ];
-    option_chips(ui, "units", &chips_of(&units), &mut state.form.units);
     if state.form.picture != before {
         state.form.look = Form::look_of(&state.form.picture, state.screen);
     }
@@ -976,11 +977,11 @@ mod tests {
         let mut ui = open(None, false);
         assert_eq!(saved(&ui).units, None);
         tab(&mut ui, "Picture");
-        press(&mut ui, Role::RadioButton, "KM/H");
+        press(&mut ui, Role::RadioButton, "km/h");
         let s = saved(&ui);
         assert_eq!(s.units, Some(Units::Kmh));
         assert!(!s.skipped_fixes().contains(&"F30"));
-        press(&mut ui, Role::RadioButton, "MPH");
+        press(&mut ui, Role::RadioButton, "mph");
         assert_eq!(saved(&ui).units, Some(Units::Mph));
         press(&mut ui, Role::RadioButton, "By language");
         let s = saved(&ui);
