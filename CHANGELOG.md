@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.13.0] - 2026-12-14
+
 ### Added
 
 - Speed units: a new `units` option (`mph` or `kmh`, Picture tab) overrides the
