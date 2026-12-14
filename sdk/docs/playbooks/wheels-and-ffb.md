@@ -145,6 +145,11 @@ Pads get rumble from the same model (scrape × 0.6, jolts).
 rumble every 50 ms (rea-rad-mobile sent 250 calls a second, an output
 report each on Bluetooth pads).
 
+In the hubs' feeder, the device driving decides: a pad plays the game's
+vibration (`wal` output 3) as rumble and never opens SDL's haptic (a pad
+has no constant force), a wheel plays the shaped forces as force
+feedback (rea-launcher-sdk#7).
+
 ## 12. Hot-plug
 
 Fall back to the pad while the wheel is gone, and back when it returns.

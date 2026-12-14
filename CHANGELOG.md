@@ -11,8 +11,19 @@ described on the GitHub releases page.
   race HUD's language default, so English gameplay can show km/h (and the
   other languages can show mph) in both the common and classic gauges.
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.14.2`.
+
 ### Fixed
 
+- On Windows 10 and 11, `cmrhooks.dll` now loads with the game, so a race
+  resolution above 640x480 fills the screen instead of a small window in the
+  top-left corner, with the menus and HUD scaled. The SDK's import edit left
+  the hook's address slot empty on disk; Wine loaded the DLL anyway, Windows
+  skipped it (rea-launcher-sdk v0.14.2,
+  [#7](https://github.com/akitaonrails/rea-colin-mcrae/issues/7),
+  [#14](https://github.com/akitaonrails/rea-colin-mcrae/issues/14)).
 - Refused incomplete game folders (such as a bare patch executable or an
   unextracted disc `Setup` folder) when `qmixer.dll` or `ini\loading.pal` is
   missing alongside `Rally.exe`, instead of starting the game into a startup
