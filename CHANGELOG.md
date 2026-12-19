@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.13.1] - 2026-12-19
+
 ### Changed
 
 - Updated `rea-launcher-sdk` to `v0.16.0`, resolving the default `Saved Games`
