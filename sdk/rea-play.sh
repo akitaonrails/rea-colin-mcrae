@@ -23,7 +23,7 @@
 #   REA_GAMESCOPE_HEADLESS  1: gamescope --backend headless (no window on
 #                        the desktop; real-game tests)
 
-REA_SDK_VERSION=0.14.2
+REA_SDK_VERSION=0.16.0
 
 # --- configuration -------------------------------------------------------------
 # Every configuration variable the library reads. Sourcing unsets them, so
@@ -43,6 +43,10 @@ REA_DIRECT_NOTE REA_TEST REA_SYSFS REA_ICD_DIRS REA_NV_LIB_CHECK
 REA_GAMESCOPE_CHECK REA_LAUNCH_CMD REA_PROC REA_INITED REA_ORIGINAL_WORDS
 REA_FUNCTIONS_ONLY REA_PLAY_HERE REA_HELPER_KEYS REA_FLAG_SWITCHES REA_ONE_RUN
 REA_LOOK_KEY REA_LOOK_SIZES REA_GAME_PREFIX REA_GAMESCOPE_HEADLESS'
+# A test that exports the headless seam instead of setting it after sourcing
+# would silently get gamescope's real backend (DRM on a bare session): say so.
+[ -z "${REA_GAMESCOPE_HEADLESS:-}" ] ||
+  echo "rea-play: REA_GAMESCOPE_HEADLESS from the environment is ignored; a test sets it, with REA_TEST=1, after sourcing this file (README \"Tests\")" >&2
 # shellcheck disable=SC2086
 unset $REA_CONFIG_VARS 2>/dev/null || true
 

@@ -89,13 +89,12 @@ mod app {
         }
     }
 
-    /// `%USERPROFILE%\Saved Games\Colin McRae Rally`, Windows' usual place
-    /// for game saves (inside the prefix under Wine/Proton).
+    /// `Saved Games\Colin McRae Rally` (`FOLDERID_SavedGames`, falling back
+    /// to `%USERPROFILE%\Saved Games`), Windows' usual place for game saves
+    /// (inside the prefix under Wine/Proton).
     fn default_saves() -> PathBuf {
-        std::env::var_os("USERPROFILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(home)
-            .join("Saved Games")
+        rea_launcher_win32::known_folder::saved_games()
+            .unwrap_or_else(|| home().join("Saved Games"))
             .join("Colin McRae Rally")
     }
 

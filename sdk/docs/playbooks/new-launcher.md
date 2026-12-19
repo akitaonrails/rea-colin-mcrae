@@ -60,7 +60,7 @@ Use the REA MCP tools on the game's files (read in place):
   DirectSound3D/EAX, CD audio, intro-video codecs, aspect tables, focus loss.
 - **Runtime evidence:** run the original game from a scratch copy outside
   the repo, headless: `gamescope --backend headless` with a private
-  PipeWire null sink, a throwaway Wine prefix under `.work/`. Note what
+  PipeWire null sink (`sdk/scripts/private-audio.sh`), a throwaway Wine prefix under `.work/`. Note what
   breaks.
 
 Record findings in `docs/RESEARCH.md` (static) and `docs/RUNTIME_NOTES.md`

@@ -5,6 +5,21 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Changed
+
+- Updated `rea-launcher-sdk` to `v0.16.0`, resolving the default `Saved Games`
+  folder through `SHGetKnownFolderPath` (`FOLDERID_SavedGames`).
+
+### Fixed
+
+- Fixed a `0xC0000005` crash at `0x00499840` in `Rally.exe` after the
+  Championship end-of-rally / `"Congratulations"` transition when front-end HD
+  artwork (`FE_TWINS`) reloaded or drew a 2D surface record whose arena slot
+  had already been released by `0x00499A30`, and bypassed 3D texture-staging
+  calls (`flags & 0x10 != 0`) in `cmr_hd_load_2d` while clearing front-end
+  twin pairs during races
+  ([#15](https://github.com/akitaonrails/rea-colin-mcrae/issues/15)).
+
 ## [0.13.0] - 2026-12-14
 
 ### Added

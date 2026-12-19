@@ -23,9 +23,25 @@ pub fn scale(r: Rect, from: (i32, i32), to: (i32, i32)) -> Rect {
     ]
 }
 
+/// Whether `rec` is still listed in the game's live 2D surface table
+/// (`[display + 0xc58 .. +0x2c58]`), checked before reading `*rec` so a
+/// freed or reused arena record is never dereferenced or reloaded in place.
+pub fn record_in_table(table: &[usize], rec: usize) -> bool {
+    rec != 0 && table.contains(&rec)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_table_rejects_zero_and_unlisted_records() {
+        let table = [0, 0x1200_0040, 0, 0x1200_0080];
+        assert!(!record_in_table(&table, 0));
+        assert!(!record_in_table(&table, 0x1200_00c0));
+        assert!(record_in_table(&table, 0x1200_0040));
+        assert!(record_in_table(&table, 0x1200_0080));
+    }
 
     #[test]
     fn twin_rectangles() {

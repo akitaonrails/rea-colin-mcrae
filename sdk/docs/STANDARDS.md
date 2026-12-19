@@ -519,6 +519,14 @@ player's Windows, Quiver feedback 2026-11-04):
   get version information too. Rule `exe-resources`.
 - **Not packed or obfuscated**, no network access beyond the pinned
   downloads the player asks for, and the README's SmartScreen sentence.
+- **Ship only the third-party binaries the games load.** A hub that bundles
+  a loader with injectors for many arcade boards (windowsarcadeloader) builds
+  and ships only the payloads and profile trees its own games use, each named
+  in the package allowlist. Dozens of fresh, unsigned injectors in one zip
+  got Initial D 0.7.2 and Sega 0.8.2 deleted by Microsoft Defender as
+  Trojan:Win32/Suschil!rfn (initial-d#38, sega#12). The README tells players
+  how to check the download (SHA-256, `gh attestation verify`). Rule
+  `wal-payloads`.
 - Code signing, when the owner has a certificate, comes on top of these;
   it doesn't replace them.
 
@@ -621,7 +629,13 @@ an SDK **Migration** item, never be regenerated blindly.
   `DISPLAY`/`WAYLAND_DISPLAY` for Wine runs, switch Wine's crash dialog off
   in a private test prefix (`scripts/wine-test` does both), and run the real
   game in a headless compositor (`gamescope --backend headless`) with a
-  PipeWire null sink. Prefer evidence that needs no eyes: logs, exit codes,
+  private PipeWire null sink from `sdk/scripts/private-audio.sh` (source
+  it; `privaudio_stop` at the end). Never start PipeWire or run a bare
+  `pactl` yourself: a container such as the gaming distrobox inherits the
+  host's `PULSE_SERVER` and shares `/run/user/<uid>`, and a probe's
+  `pactl set-default-sink` muted the owner's desktop three times
+  (2026-12-14). Check the host's sinks and default output are unchanged
+  after a run. Prefer evidence that needs no eyes: logs, exit codes,
   the process table, files written, headless screenshots
   (`gamescope --backend headless` + a capture) the user can look at later.
 - **Visible when it matters — and announced.** Open a window only when the
@@ -644,7 +658,8 @@ an SDK **Migration** item, never be regenerated blindly.
     *inside* it and a supervisor that waits for the actual game process —
     never `timeout` around `distrobox enter`, never a live launcher piped
     into `head`: killing the outer wrapper orphans Wine children;
-  - headless (`gamescope --backend headless`), a private PipeWire null sink,
+  - headless (`gamescope --backend headless`), a private PipeWire null sink
+    (`sdk/scripts/private-audio.sh`, never a hand-started PipeWire),
     a throwaway Wine prefix under `.work/`;
   - record each task-started PID (name, start time, parent, container);
     after the run, check the process table by name **and** by command
@@ -675,6 +690,14 @@ an SDK **Migration** item, never be regenerated blindly.
 - **The real game stays outside the repository** and outside ordinary host
   tests. Env-gated tests (`<GAME>_GAME_DIR=... cargo test -- --ignored`)
   may use it.
+- **Shared bugs belong in the SDK, not isolated in one launcher.** Whenever a
+  bug is fixed in one launcher or emulator hub, audit sibling `rea-*`
+  repositories for the same pattern (path resolution, Wine/winebus setup,
+  gamescope wrapping, wheel/pedal/pad handling, PE editing, bundled loader
+  patches). If the root cause applies beyond a single game's engine, put the
+  fix in `rea-launcher-sdk` (plus a `scripts/launcher-check` rule whenever
+  files can reveal the mistake), bump the affected launchers, and apply
+  shared loader patches across every affected sibling repo.
 
 ## Repository shape
 

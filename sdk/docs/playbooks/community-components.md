@@ -67,7 +67,12 @@ Every file is pinned by URL and SHA-256 in a pin file (`packaging/third-party.tx
   file: when a release uploads several files under one prefix, name the
   pinned one (`innoextract-*-windows.zip`; the bare `innoextract-` compared
   the Linux tarball with CMR4's Windows zip and reported an update every
-  week).
+  week), and put a `*` where the version goes (Wangan's
+  `pcsx2x6-v0.2.22-…` matched nothing once v0.3.0 shipped). An upstream
+  that publishes release candidates or withdrawn builds as ordinary
+  releases gets `skip=GLOB` after the pattern (`skip=*-rc*` for Kron4ek's
+  Wine, `skip=*bugged*` for GE-Proton): the watch compares the newest
+  release whose tag and title match none.
 - **Moving a pin to a new version** (after playing with it):
   1. read the release notes for changed file names and settings (Xidi 5
      added `Xidi.32.dll` next to `dinput8.dll` and rejects an `[Import]`

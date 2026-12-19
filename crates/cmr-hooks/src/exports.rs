@@ -1729,19 +1729,40 @@ fn forget_hd_pairs() {
     // SAFETY: the main thread's own table.
     unsafe {
         let pairs = &mut *addr_of_mut!(HD_PAIRS);
-        if pairs.1 != 0 && !(4..=0xb).contains(&Game.state()) {
+        let in_race = (4..=0xb).contains(&Game.state());
+        if pairs.1 != 0 && !in_race {
             pairs.1 = 0;
         }
         // The device may not exist yet when the textures load.
         if pairs.1 != 0 {
             hook_texture_binds();
         }
+        let twins = &mut *addr_of_mut!(FE_TWINS);
+        if twins.1 != 0 {
+            if in_race {
+                twins.1 = 0;
+            } else {
+                prune_fe_twins();
+            }
+        }
+    }
+}
+
+/// The game's 2,048-slot registry of live 2D surface records
+/// (`[[0x502518] + 0xc58 .. +0x2c58]`): `0x499a30` clears a slot when it
+/// releases the surface and frees the arena without zeroing `*record`.
+unsafe fn live_2d_records() -> Option<&'static [usize; 2048]> {
+    // SAFETY: main-thread read of the game's display struct (`0x502518`).
+    unsafe {
+        let display = *(0x0050_2518 as *const *const u8);
+        (!display.is_null()).then(|| &*(display.add(0xc58) as *const [usize; 2048]))
     }
 }
 
 /// Front-end images with an HD twin (F27): the game's 2D record and its
-/// twin's, each with the surface it held when paired (checked at each use,
-/// so a record the game reused never draws the wrong picture).
+/// twin's, each with the surface it held when paired (checked against the
+/// game's live 2D surface table and its surface pointer at each use, so a
+/// freed or reused record never crashes `0x499840` or leaks a slot).
 #[derive(Clone, Copy)]
 struct FeTwin {
     game: usize,
@@ -1758,18 +1779,59 @@ impl FeTwin {
         twin_surface: 0,
     };
 
-    /// The twin of the record `game`, if both still hold their surfaces.
-    unsafe fn of(game: usize) -> Option<FeTwin> {
-        // SAFETY: the main thread's own table; records start with their
-        // surface.
-        unsafe {
-            let twins = &*addr_of_mut!(FE_TWINS);
-            twins.0[..twins.1].iter().copied().find(|t| {
-                t.game == game
-                    && *(t.game as *const usize) == t.game_surface
-                    && *(t.twin as *const usize) == t.twin_surface
-            })
+    unsafe fn record_holds(table: Option<&[usize; 2048]>, rec: usize, surface: usize) -> bool {
+        if rec == 0 || surface == 0 {
+            return false;
         }
+        if let Some(t) = table
+            && !crate::fe_hd::record_in_table(t, rec)
+        {
+            return false;
+        }
+        // SAFETY: `rec` is non-zero and listed in the game's live 2D table.
+        unsafe { *(rec as *const usize) == surface }
+    }
+
+    unsafe fn both_live(&self, table: Option<&[usize; 2048]>) -> bool {
+        // SAFETY: caller is on the main thread.
+        unsafe {
+            Self::record_holds(table, self.game, self.game_surface)
+                && Self::record_holds(table, self.twin, self.twin_surface)
+        }
+    }
+
+    /// The twin of the record `game`, if both still live in the 2D table and
+    /// hold their paired surfaces.
+    unsafe fn of(game: usize) -> Option<FeTwin> {
+        // SAFETY: the main thread's own table; liveness is checked in the
+        // game's 2D table before reading `*record`.
+        unsafe {
+            let table = live_2d_records();
+            let twins = &*addr_of_mut!(FE_TWINS);
+            twins.0[..twins.1]
+                .iter()
+                .copied()
+                .find(|t| t.game == game && t.both_live(table))
+        }
+    }
+}
+
+/// Drops any `FE_TWINS` pair whose game or twin record was released by
+/// `0x499a30` or reused for another surface.
+unsafe fn prune_fe_twins() {
+    // SAFETY: the main thread's own table.
+    unsafe {
+        let table = live_2d_records();
+        let twins = &mut *addr_of_mut!(FE_TWINS);
+        let mut keep = 0;
+        for i in 0..twins.1 {
+            let entry = twins.0[i];
+            if entry.both_live(table) {
+                twins.0[keep] = entry;
+                keep += 1;
+            }
+        }
+        twins.1 = keep;
     }
 }
 
@@ -1794,12 +1856,20 @@ pub extern "stdcall" fn cmr_hd_load_2d(
     // SAFETY: the game's loader and its records (+0 the surface); loading
     // runs on the main thread.
     unsafe {
+        // `0x499ef0` calls `0x499320` with `flags & 0x10 != 0` as a staging
+        // surface for 3D textures (`cmr_hd_load` handles those): leave
+        // `PIXELS` and `FE_TWINS` untouched.
+        if flags & 0x10 != 0 {
+            return load(record, bmp, flags);
+        }
         forget_pixels();
+        prune_fe_twins();
         let game = load(record, bmp, flags);
         if game.is_null() || bmp.is_null() {
             return game;
         }
         trace_name(game, bmp);
+        let table = live_2d_records();
         let twins = &mut *addr_of_mut!(FE_TWINS);
         let known = twins.0[..twins.1]
             .iter()
@@ -1812,30 +1882,42 @@ pub extern "stdcall" fn cmr_hd_load_2d(
             core::ptr::null_mut()
         } else {
             let into = match known {
-                Some(i) if flags & 1 == 0 => twins.0[i].twin as *mut u8,
+                Some(i)
+                    if flags & 1 == 0
+                        && FeTwin::record_holds(
+                            table,
+                            twins.0[i].twin,
+                            twins.0[i].twin_surface,
+                        ) =>
+                {
+                    twins.0[i].twin as *mut u8
+                }
                 _ => core::ptr::null_mut(),
             };
             let twin = load(into, hd, flags | u32::from(into.is_null()));
             HeapFree(GetProcessHeap(), 0, hd);
             twin
         };
+        let game_surface = *(game as *const usize);
+        let twin_surface = if twin.is_null() {
+            0
+        } else {
+            *(twin as *const usize)
+        };
+        let has_twin = !twin.is_null() && game_surface != 0 && twin_surface != 0;
         let entry = FeTwin {
             game: game as usize,
             twin: twin as usize,
-            game_surface: *(game as *const usize),
-            twin_surface: if twin.is_null() {
-                0
-            } else {
-                *(twin as *const usize)
-            },
+            game_surface,
+            twin_surface,
         };
         match known {
-            Some(i) if twin.is_null() => {
+            Some(i) if !has_twin => {
                 twins.1 -= 1;
                 twins.0[i] = twins.0[twins.1];
             }
             Some(i) => twins.0[i] = entry,
-            None if !twin.is_null() && twins.1 < twins.0.len() => {
+            None if has_twin && twins.1 < twins.0.len() => {
                 twins.0[twins.1] = entry;
                 twins.1 += 1;
             }

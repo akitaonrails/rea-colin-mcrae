@@ -69,7 +69,7 @@ own-fix-draft readme-sections readme-order readme-contributing readme-links
 readme-versions agents-pointer agents-duplicate sdk-workflows sdk-tag lld
 wine-tests look-flag look-sizes option-tests quit-paths issue-unknown-edition
 issue-bug-report sdk-update windows-subsystem bad-command-line action-flags exe-resources
-remote-injection release-notes watch-pins unwatched-pins innoextract process-listing
+remote-injection release-notes watch-pins unwatched-pins innoextract wal-payloads known-folders process-listing
 real-game-gated drm-exception virtual-store dll-unwind waivers'
 
 # rule ID: sets SEV (error|warn), SINCE (SDK tag or empty), FIX and WHY.
@@ -191,11 +191,17 @@ rule() {
       WHY='launcher-release takes the release notes from the CHANGELOG section of the tag. notes: generate replaces them with GitHub'"'"'s commit list, and CMR4 v0.4.0 went out with only a "Full Changelog" link.'
       FIX='remove notes: generate from the launcher-release call in build.yml; keep a "## [X.Y.Z]" CHANGELOG section per release' ;;
     watch-pins) SEV=error
-      WHY='The weekly upstream watch compares the checksum of the first release asset matching the pattern with the pin. A pin of a commit or tag archive never matches (CMR3'"'"'s vkBasalt 0.3.2.10), and a pattern that omits the pinned file'"'"'s platform or architecture token matches another platform'"'"'s upload first (CMR4'"'"'s innoextract matched Linux, Initial D'"'"'s flycast-win matched macOS).'
-      FIX='pin the file the release uploads (https://github.com/OWNER/REPO/releases/download/TAG/FILE) and give packaging/upstream-watch.txt a pattern that matches the pinned filename while keeping its platform/architecture tokens (e.g. innoextract-*-windows.zip, flycast-win64-*.zip)' ;;
+      WHY='The weekly upstream watch compares the checksum of the first release asset matching the pattern with the pin. A pin of a commit or tag archive never matches (CMR3'"'"'s vkBasalt 0.3.2.10), a pattern that omits the pinned file'"'"'s platform or architecture token matches another platform'"'"'s upload first (CMR4'"'"'s innoextract matched Linux, Initial D'"'"'s flycast-win matched macOS), and a pattern that names the pinned version matches nothing once the next version ships (Wangan'"'"'s pcsx2x6-v0.2.22).'
+      FIX='pin the file the release uploads (https://github.com/OWNER/REPO/releases/download/TAG/FILE) and give packaging/upstream-watch.txt a pattern that matches the pinned filename while keeping its platform/architecture tokens and leaving out its version (e.g. innoextract-*-windows.zip, flycast-win64-*.zip)' ;;
     unwatched-pins) SEV=warn
       WHY='A pinned component nobody watches falls behind silently: CMR4 still bundles Xidi 4.3.1 while Xidi 5 changed its files and settings, and only CMR3, which runs the watch, heard of it.'
       FIX='add the component to packaging/upstream-watch.txt (name owner/repo asset, where asset is a prefix or a * pattern) and call the SDK upstream-watch.yml from .github/workflows/watch-upstream.yml (templates/launcher has both)' ;;
+    wal-payloads) SEV=error SINCE=v0.15.1
+      WHY='windowsarcadeloader builds about 30 process-injection payloads and profiles for some 18 arcade boards. Shipping them all (a payloads/* or systemprofiles/* allowlist line) put dozens of new unsigned injectors in each Windows zip, and Microsoft Defender deleted the Initial D (#38) and Sega (#12) releases as Trojan:Win32/Suschil!rfn.'
+      FIX='build only the payload crates the hub'"'"'s games load (LLD for both Windows targets) and list each payload file and systemprofiles tree in the allowlist by name (STANDARDS "Antivirus: look like what we are"; rea-teknoparrot-initial-d-series 0a6c0ee)' ;;
+    known-folders) SEV=error SINCE=v0.16.0
+      WHY='Windows 11 with OneDrive Known Folder Move redirects FOLDERID_Documents (CSIDL_PERSONAL) to %USERPROFILE%\OneDrive\Documents while leaving %USERPROFILE% unchanged. Joining USERPROFILE or PUBLIC with "Documents" or "Saved Games" wrote SRRLauncher'"'"'s config.ini where SEGA Rally_SSE1.exe never looked, crashing at Press Any Button (rea-sega-rally-revo#14).'
+      FIX='call rea_launcher_win32::known_folder::{documents, public_documents, saved_games} (and legacy_documents() only when carrying over a file an older launcher wrote)' ;;
     innoextract) SEV=error
       WHY='A launcher that unpacks a game'"'"'s installer runs the bundled innoextract.exe (docs/playbooks/installers.md). Without its pins the package ships without it (or with an unverified copy), and without a THIRD_PARTY.md entry its zlib licence and the Boost, liblzma and libstdc++ texts go uncredited.'
       FIX='add the two pin lines (innoextract and innoextract-exe; sdk/packaging/innoextract.sh innoextract_pins prints them) to packaging/third-party.txt, bundle it with innoextract_bundle, and list innoextract 1.9 with its licences in THIRD_PARTY.md' ;;
@@ -752,8 +758,13 @@ for f in $WATCH_PINS packaging/third-party.txt packaging/*.pins; do [ -f "$f" ] 
 SELF=$(git config --get remote.origin.url 2>/dev/null | sed -n 's|.*github\.com[:/]\([^/]*/[^/]*\)$|\1|p' | sed 's/\.git$//')
 : > "$T/watched"
 if [ -n "$WATCH_LIST" ] && [ -f "$WATCH_LIST" ]; then
-  awk '{ sub(/\r$/, "") } !/^[ \t]*(#|$)/ { print FNR, $1, $2, $3 }' "$WATCH_LIST" > "$T/watched"
-  while read -r n name repo pat; do
+  awk '{ sub(/\r$/, "") } !/^[ \t]*(#|$)/ { o = ""; for (i = 4; i <= NF; i++) o = o " " $i; print FNR, $1, $2, $3 o }' "$WATCH_LIST" > "$T/watched"
+  while read -r n name repo pat opts; do
+    set -f
+    for o in ${opts:-}; do
+      case $o in skip=?*) ;; *) emit watch-pins "$WATCH_LIST:$n" "$name: unknown option '$o' (the watch only knows skip=GLOB)" ;; esac
+    done
+    set +f
     pin=$(awk -v n="$name" '{ sub(/\r$/, "") } $1 == n { print FNR, $2; exit }' "$WATCH_PINS" 2>/dev/null)
     if [ -z "$pin" ]; then
       emit watch-pins "$WATCH_LIST:$n" "$name has no pin in $WATCH_PINS"
@@ -792,6 +803,15 @@ if [ -n "$WATCH_LIST" ] && [ -f "$WATCH_LIST" ]; then
     if [ -n "$pat_issue" ]; then
       emit watch-pins "$WATCH_LIST:$n" "$name: $pat_issue"
     fi
+    # A pattern that names the pinned version stops matching the day a new
+    # version ships (Wangan's pcsx2x6-v0.2.22-..., v0.3.0 on 2026-12-12).
+    ptag=${purl#"https://github.com/$repo/releases/download/"}
+    ver=$(printf '%s\n' "${ptag%%/*}" | sed -n 's/^[^0-9]*\([0-9][0-9]*\([.-][0-9][0-9]*\)\{1,\}\).*/\1/p')
+    if [ -n "$ver" ]; then
+      case $pat in
+        *"$ver"*) emit watch-pins "$WATCH_LIST:$n" "$name: pattern '$pat' names the pinned version $ver, so it matches nothing once a new version ships; put a * in its place" ;;
+      esac
+    fi
   done < "$T/watched"
 elif [ -n "$WATCH_WF" ]; then
   emit watch-pins "$WATCH_WF" "no watch list ${WATCH_LIST:-packaging/upstream-watch.txt}"
@@ -821,6 +841,37 @@ if [ -n "$INNO_AT" ]; then
   grep -qi 'innoextract' THIRD_PARTY.md 2>/dev/null \
     || emit innoextract THIRD_PARTY.md "runs innoextract.exe, but THIRD_PARTY.md doesn't list it"
 fi
+
+# --- windowsarcadeloader: only the payloads the hub uses --------------------------------------------
+for f in packaging/*allow*; do
+  [ -f "$f" ] || continue
+  grep -nE '^[[:space:]]*components/wal/(payloads|systemprofiles)/\*' "$f" | while IFS=: read -r n line; do
+    echo "$f:$n ${line%%[[:space:]]}"
+  done
+done > "$T/wal-globs"
+while read -r at line; do
+  emit wal-payloads "$at" "ships windowsarcadeloader's whole set ($line) instead of the payloads and profiles its games load"
+done < "$T/wal-globs"
+
+# --- Windows Known Folders: never join USERPROFILE/PUBLIC with Documents or Saved Games -------------
+awk '
+  {
+    split($0, p, ":")
+    f = p[1]; n = p[2]
+    s = $0; sub(/^[^:]*:[0-9]+:/, "", s)
+    if (f != prev_f) { win = 0; prev_f = f }
+    if (s ~ /^[ \t]*\/\//) next
+    if (s ~ /var(_os)?\("(USERPROFILE|PUBLIC)"\)/) { win = 10; at = f ":" n }
+    if (win > 0 && s ~ /\.join\("(Documents|Saved Games)([\\\/"]|$)/) {
+      print at
+      win = 0
+      next
+    }
+    if (win > 0) win--
+  }' "$T/code.txt" > "$T/known-folders"
+while IFS= read -r where; do
+  emit known-folders "$where" "joins USERPROFILE or PUBLIC with Documents or Saved Games instead of rea_launcher_win32::known_folder"
+done < "$T/known-folders"
 
 # --- secrets: other processes' command lines and environments ---------------------------------------
 # Scripts, test harnesses and workflows (not docs) of this repository:
