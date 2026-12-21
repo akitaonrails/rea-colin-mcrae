@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.13.2] - 2026-12-21
+
 ### Fixed
 
 - Cars with HD body textures (`hd-pack-4`: Subaru Impreza, Mitsubishi Lancer,
