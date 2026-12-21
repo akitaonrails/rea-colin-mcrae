@@ -1390,6 +1390,331 @@ static mut HD_DIR: ([u8; 300], usize, bool) = ([0; 300], 0, false);
 /// texture.
 static mut HD_PAIRS: ([HdPair; 512], usize) = ([HdPair::NONE; 512], 0);
 
+/// Incremented once per presented frame so dynamic car body twins check
+/// their staging pixels at most once per frame (#17).
+static mut HD_FRAME_SEQ: u32 = 1;
+
+/// Dynamic 3D car body twins (`flags & 4 != 0`), whose system-memory
+/// staging surface (`*(rec + 0x1c)`) `Rally.exe` paints mud, dust and snow
+/// onto during stages (`0x458170`) and restores clean between stages
+/// (`0x4538b0`, #17).
+#[derive(Clone, Copy)]
+struct DynamicTwin {
+    game: usize,
+    twin: usize,
+    game_stg_rec: *mut u8,
+    twin_stg_rec: *mut u8,
+    twin_gpu_tex: *mut usize,
+    twin_stg_tex: *mut usize,
+    clean_game: *mut u8,
+    clean_twin: *mut u8,
+    gw: usize,
+    gh: usize,
+    tw: usize,
+    th: usize,
+    bpp: usize,
+    last_hash: u64,
+    checked_frame: u32,
+    pal_map: [u8; 256],
+}
+
+impl DynamicTwin {
+    const NONE: DynamicTwin = DynamicTwin {
+        game: 0,
+        twin: 0,
+        game_stg_rec: core::ptr::null_mut(),
+        twin_stg_rec: core::ptr::null_mut(),
+        twin_gpu_tex: core::ptr::null_mut(),
+        twin_stg_tex: core::ptr::null_mut(),
+        clean_game: core::ptr::null_mut(),
+        clean_twin: core::ptr::null_mut(),
+        gw: 0,
+        gh: 0,
+        tw: 0,
+        th: 0,
+        bpp: 0,
+        last_hash: 0,
+        checked_frame: 0,
+        pal_map: [0; 256],
+    };
+}
+
+static mut DYN_TWINS: ([DynamicTwin; 32], usize) = ([DynamicTwin::NONE; 32], 0);
+
+type TextureLoad = unsafe extern "system" fn(*mut usize, *mut usize) -> i32;
+const TEXTURE_LOAD: usize = 0x14 / 4;
+
+unsafe fn free_dynamic_twin(entry: &mut DynamicTwin) {
+    unsafe {
+        let heap = GetProcessHeap();
+        if !entry.clean_game.is_null() {
+            HeapFree(heap, 0, entry.clean_game);
+        }
+        if !entry.clean_twin.is_null() {
+            HeapFree(heap, 0, entry.clean_twin);
+        }
+        *entry = DynamicTwin::NONE;
+    }
+}
+
+unsafe fn forget_dynamic_twins() {
+    unsafe {
+        let table = &mut *addr_of_mut!(DYN_TWINS);
+        for entry in &mut table.0[..table.1] {
+            free_dynamic_twin(entry);
+        }
+        table.1 = 0;
+    }
+}
+
+/// Snapshots the clean initial staging pixels of a dynamic car body texture
+/// (`flags & 4 != 0`) and its HD twin right after `cmr_hd_load` creates both.
+unsafe fn note_dynamic_twin(game: *mut u8, twin: *mut u8) {
+    unsafe {
+        let game_stg_rec = *(game.add(0x1c) as *const *mut u8);
+        let twin_stg_rec = *(twin.add(0x1c) as *const *mut u8);
+        let twin_gpu_tex = *(twin.add(0x18) as *const *mut usize);
+        let twin_stg_tex = *(twin.add(0x20) as *const *mut usize);
+        if game_stg_rec.is_null()
+            || twin_stg_rec.is_null()
+            || twin_gpu_tex.is_null()
+            || twin_stg_tex.is_null()
+        {
+            return;
+        }
+        let game_surf = *(game_stg_rec as *const *mut usize);
+        let twin_surf = *(twin_stg_rec as *const *mut usize);
+        if game_surf.is_null() || twin_surf.is_null() {
+            return;
+        }
+        let table = &mut *addr_of_mut!(DYN_TWINS);
+        let slot = match table.0[..table.1]
+            .iter()
+            .position(|e| e.game == game as usize)
+        {
+            Some(i) => {
+                free_dynamic_twin(&mut table.0[i]);
+                i
+            }
+            None if table.1 < table.0.len() => {
+                let i = table.1;
+                table.1 += 1;
+                i
+            }
+            None => return,
+        };
+
+        let heap = GetProcessHeap();
+        let Some(gdesc) = lock(game_surf, DDLOCK_READONLY) else {
+            return;
+        };
+        let bpp = match gdesc.bits {
+            8 => 1usize,
+            16 => 2usize,
+            _ => {
+                unlock(game_surf);
+                return;
+            }
+        };
+        let (gw, gh) = (gdesc.width as usize, gdesc.height as usize);
+        let gpitch = gdesc.pitch as usize;
+        if gdesc.pitch <= 0 || gw == 0 || gh == 0 || gpitch < gw * bpp {
+            unlock(game_surf);
+            return;
+        }
+        let clean_game = HeapAlloc(heap, 0, gw * gh * bpp);
+        let mut initial_hash = 0;
+        if !clean_game.is_null() {
+            for y in 0..gh {
+                core::ptr::copy_nonoverlapping(
+                    gdesc.surface.add(y * gpitch),
+                    clean_game.add(y * gw * bpp),
+                    gw * bpp,
+                );
+            }
+            initial_hash = crate::hd::hash_rows(gdesc.surface, gpitch, gw * bpp, gh);
+        }
+        unlock(game_surf);
+        if clean_game.is_null() {
+            return;
+        }
+
+        let Some(tdesc) = lock(twin_surf, DDLOCK_READONLY) else {
+            HeapFree(heap, 0, clean_game);
+            return;
+        };
+        let (tw, th) = (tdesc.width as usize, tdesc.height as usize);
+        let tpitch = tdesc.pitch as usize;
+        let compatible = tdesc.pitch > 0
+            && tdesc.bits == gdesc.bits
+            && tdesc.green_mask == gdesc.green_mask
+            && tw >= gw
+            && th >= gh
+            && tw.is_multiple_of(gw)
+            && th.is_multiple_of(gh)
+            && tpitch >= tw * bpp;
+        let clean_twin = if compatible {
+            HeapAlloc(heap, 0, tw * th * bpp)
+        } else {
+            core::ptr::null_mut()
+        };
+        if !clean_twin.is_null() {
+            for y in 0..th {
+                core::ptr::copy_nonoverlapping(
+                    tdesc.surface.add(y * tpitch),
+                    clean_twin.add(y * tw * bpp),
+                    tw * bpp,
+                );
+            }
+        }
+        unlock(twin_surf);
+        if clean_twin.is_null() {
+            HeapFree(heap, 0, clean_game);
+            return;
+        }
+
+        let pal_map = if bpp == 1 {
+            crate::hd::palette_map(
+                &*(game_stg_rec.add(0x18) as *const [u8; 1024]),
+                &*(twin_stg_rec.add(0x18) as *const [u8; 1024]),
+            )
+        } else {
+            [0; 256]
+        };
+
+        table.0[slot] = DynamicTwin {
+            game: game as usize,
+            twin: twin as usize,
+            game_stg_rec,
+            twin_stg_rec,
+            twin_gpu_tex,
+            twin_stg_tex,
+            clean_game,
+            clean_twin,
+            gw,
+            gh,
+            tw,
+            th,
+            bpp,
+            last_hash: initial_hash,
+            checked_frame: 0,
+            pal_map,
+        };
+    }
+}
+
+/// Checks at most once per frame whether `Rally.exe` dirtied or cleaned
+/// `game`'s staging surface, and propagates any change onto `twin` before
+/// binding `twin_handle` (#17).
+unsafe fn sync_dynamic_twin(game: usize, twin: usize) {
+    unsafe {
+        let frame = *addr_of_mut!(HD_FRAME_SEQ);
+        let table = &mut *addr_of_mut!(DYN_TWINS);
+        let Some(entry) = table.0[..table.1]
+            .iter_mut()
+            .find(|e| e.game == game && e.twin == twin)
+        else {
+            return;
+        };
+        if entry.checked_frame == frame || entry.clean_game.is_null() || entry.clean_twin.is_null()
+        {
+            return;
+        }
+        entry.checked_frame = frame;
+
+        let g_rec = game as *const u8;
+        let t_rec = twin as *const u8;
+        if *(g_rec.add(0x1c) as *const *mut u8) != entry.game_stg_rec
+            || *(t_rec.add(0x1c) as *const *mut u8) != entry.twin_stg_rec
+            || *(t_rec.add(0x18) as *const *mut usize) != entry.twin_gpu_tex
+            || *(t_rec.add(0x20) as *const *mut usize) != entry.twin_stg_tex
+        {
+            return;
+        }
+        let game_surf = *(entry.game_stg_rec as *const *mut usize);
+        let twin_surf = *(entry.twin_stg_rec as *const *mut usize);
+        if game_surf.is_null() || twin_surf.is_null() {
+            return;
+        }
+
+        let Some(gdesc) = lock(game_surf, DDLOCK_READONLY) else {
+            return;
+        };
+        let gpitch = gdesc.pitch as usize;
+        if gdesc.pitch <= 0
+            || gdesc.width as usize != entry.gw
+            || gdesc.height as usize != entry.gh
+            || gpitch < entry.gw * entry.bpp
+        {
+            unlock(game_surf);
+            return;
+        }
+        let current_hash =
+            crate::hd::hash_rows(gdesc.surface, gpitch, entry.gw * entry.bpp, entry.gh);
+        if current_hash == entry.last_hash {
+            unlock(game_surf);
+            return;
+        }
+
+        let mut synced = false;
+        if let Some(tdesc) = lock(twin_surf, DDLOCK_WRITEONLY) {
+            let tpitch = tdesc.pitch as usize;
+            if tdesc.pitch > 0
+                && tdesc.width as usize == entry.tw
+                && tdesc.height as usize == entry.th
+                && tpitch >= entry.tw * entry.bpp
+            {
+                let g_bytes = (entry.gh - 1) * gpitch + entry.gw * entry.bpp;
+                let t_bytes = (entry.th - 1) * tpitch + entry.tw * entry.bpp;
+                if entry.bpp == 1 {
+                    synced = crate::hd::sync_dirt_8(
+                        core::slice::from_raw_parts(gdesc.surface, g_bytes),
+                        gpitch,
+                        core::slice::from_raw_parts(entry.clean_game, entry.gw * entry.gh),
+                        entry.gw,
+                        entry.gh,
+                        core::slice::from_raw_parts_mut(tdesc.surface, t_bytes),
+                        tpitch,
+                        core::slice::from_raw_parts(entry.clean_twin, entry.tw * entry.th),
+                        entry.tw,
+                        entry.th,
+                        &entry.pal_map,
+                    );
+                } else if entry.bpp == 2 && gpitch.is_multiple_of(2) && tpitch.is_multiple_of(2) {
+                    synced = crate::hd::sync_dirt_16(
+                        core::slice::from_raw_parts(gdesc.surface as *const u16, g_bytes / 2),
+                        gpitch / 2,
+                        core::slice::from_raw_parts(
+                            entry.clean_game as *const u16,
+                            entry.gw * entry.gh,
+                        ),
+                        entry.gw,
+                        entry.gh,
+                        core::slice::from_raw_parts_mut(tdesc.surface as *mut u16, t_bytes / 2),
+                        tpitch / 2,
+                        core::slice::from_raw_parts(
+                            entry.clean_twin as *const u16,
+                            entry.tw * entry.th,
+                        ),
+                        entry.tw,
+                        entry.th,
+                    );
+                }
+            }
+            unlock(twin_surf);
+        }
+        unlock(game_surf);
+
+        if synced {
+            let upload: TextureLoad = method(entry.twin_gpu_tex, TEXTURE_LOAD);
+            if upload(entry.twin_gpu_tex, entry.twin_stg_tex) == 0 {
+                cmr_texture_loaded(entry.twin_gpu_tex);
+                entry.last_hash = current_hash;
+            }
+        }
+    }
+}
+
 /// A game texture record and its HD twin's (each with the D3D handle at
 /// +0x10 it had when paired; checked at each bind, so a record the game
 /// freed and reused never swaps in the wrong picture).
@@ -1590,11 +1915,22 @@ pub extern "stdcall" fn cmr_hd_load(load: LoadBitmap, bmp: *const u8, flags: u32
                 return game;
             };
             let file = core::slice::from_raw_parts(hd as *const u8, file_len);
+            let game_pal = (flags & 4 != 0)
+                .then(|| crate::hd::bmp_len(&*(bmp as *const [u8; 6])))
+                .flatten()
+                .and_then(|len| crate::hd::bmp8_palette(core::slice::from_raw_parts(bmp, len)));
+            let mud_seeds: &[[u8; 3]] = if flags & 4 != 0 {
+                &crate::hd::MUD_SEEDS
+            } else {
+                &[]
+            };
             let eight = crate::hd::to_8bit_len(file).map_or(core::ptr::null_mut(), |len| {
                 let out = HeapAlloc(heap, 0, len);
                 if !out.is_null()
-                    && !crate::hd::to_8bit(
+                    && !crate::hd::to_8bit_with_palette(
                         file,
+                        game_pal,
+                        mud_seeds,
                         core::slice::from_raw_parts_mut(out, len),
                         &mut *addr_of_mut!(QUANT_HIST),
                         &mut *addr_of_mut!(QUANT_LUT),
@@ -1623,6 +1959,9 @@ pub extern "stdcall" fn cmr_hd_load(load: LoadBitmap, bmp: *const u8, flags: u32
                 twin_handle: handle(twin),
             };
             pairs.1 += 1;
+            if flags & 4 != 0 {
+                note_dynamic_twin(game, twin);
+            }
             hook_texture_binds();
         }
         game
@@ -1695,6 +2034,7 @@ unsafe extern "stdcall" fn hd_set_render_state(device: *mut usize, state: u32, v
                 let mut twin = false;
                 if let Some(p) = pairs.0[..pairs.1].iter().find(|p| p.game_handle == value) {
                     if p.live() {
+                        sync_dynamic_twin(p.game, p.twin);
                         value = p.twin_handle;
                         twin = true;
                         if let Some(d) = diag() {
@@ -1730,8 +2070,13 @@ fn forget_hd_pairs() {
     unsafe {
         let pairs = &mut *addr_of_mut!(HD_PAIRS);
         let in_race = (4..=0xb).contains(&Game.state());
-        if pairs.1 != 0 && !in_race {
-            pairs.1 = 0;
+        if !in_race {
+            if pairs.1 != 0 {
+                pairs.1 = 0;
+            }
+            if (*addr_of_mut!(DYN_TWINS)).1 != 0 {
+                forget_dynamic_twins();
+            }
         }
         // The device may not exist yet when the textures load.
         if pairs.1 != 0 {
@@ -2790,6 +3135,10 @@ pub extern "stdcall" fn cmr_present(display: *mut u8, settings: *const PresentSe
         return 0;
     }
     share_core(&raw mut DRAW_THREAD);
+    unsafe {
+        let seq = &mut *addr_of_mut!(HD_FRAME_SEQ);
+        *seq = seq.wrapping_add(1).max(1);
+    }
     forget_hd_pairs();
     // SAFETY: the launcher's settings block in the fix memory.
     let settings = unsafe { &*settings };

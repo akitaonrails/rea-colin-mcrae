@@ -5,6 +5,18 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Fixed
+
+- Cars with HD body textures (`hd-pack-4`: Subaru Impreza, Mitsubishi Lancer,
+  Ford Escort Kit Car, Renault Maxi Megane, Peugeot 306 Maxi, VW Golf Kit Car
+  and Skoda Felicia) now accumulate mud, gravel dust and snow during stages and
+  clean back to crisp HD decals between stages, matching the seven non-HD cars.
+  `cmrhooks.dll` (`F27`) previously bound the static HD body twin without
+  propagating the dirt pixels `Rally.exe` paints into the `256x256` staging
+  surface (`*(rec + 0x1c)`, `flags & 4 != 0`) or seeding stage mud shades into
+  8-bit palettized HD car textures on dgVoodoo2
+  ([#17](https://github.com/akitaonrails/rea-colin-mcrae/issues/17)).
+
 ## [0.13.1] - 2026-12-19
 
 ### Changed

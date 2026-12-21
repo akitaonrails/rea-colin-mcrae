@@ -44,7 +44,7 @@ files to download from elsewhere. The addresses are for the EU v1.5
 | C19 | F24: RUN JOYSTICK PANEL no longer freezes under Wine | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F24; RUNTIME_NOTES 2026-12-01 (headless gamescope: selecting RUN JOYSTICK PANEL returns immediately and moves focus to OK) | draft |
 | C20 | F25: 24-bit depth buffer | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F25 (race at 3× distance renders cleanly; the reported Greece mountains not yet confirmed) | needs verification |
 | C21 | F26: Fast depth test (24 → 60 fps at 4K under Wine) | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) / WineHQ AppDB note | THIN_APP_PLAN F26, RESEARCH R19 (60 fps at 4K, answers checked mid-race) | draft |
-| C22 | F27: HD 2D art | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F27 (1080p and 4K: HUD and menus from twins); native Windows 11 + dgVoodoo2 2.87.6: the game's 4-pixel BMP row stride, the unset palette count of RGB textures, 8-bit twins for palettized-texture devices, the 4096 texture limit and the front-end surface copies fixed (RUNTIME_NOTES 2026-11-03) | draft |
+| C22 | F27: HD 2D and 3D art | PCGamingWiki: Colin McRae Rally, Video settings | THIN_APP_PLAN F27 (1080p and 4K: HUD and menus from twins); native Windows 11 + dgVoodoo2 2.87.6: the game's 4-pixel BMP row stride, the unset palette count of RGB textures, 8-bit twins for palettized-texture devices, the 4096 texture limit, front-end surface copies, and dynamic car body mud/dust staging propagation (#17) fixed (RUNTIME_NOTES 2026-11-03, 2026-12-21) | draft |
 | C23 | F28: Escape backs out of Control Setup and Button Setup, and capture ignores stray directions | PCGamingWiki: Colin McRae Rally, Input settings | THIN_APP_PLAN F28; RUNTIME_NOTES 2026-12-01 (Wine native-x86 cave tests and headless gamescope Control Setup / Button Setup run) | draft |
 | C24 | F29: Codemasters/legal splash screen shows under Proton and gamescope | PCGamingWiki: Colin McRae Rally, Issues fixed (Linux) | THIN_APP_PLAN F29; RUNTIME_NOTES 2026-12-01 (headless gamescope under Wine 11 and GE-Proton 11-1 in Steam Linux Runtime sniper) | draft |
 | C25 | F30: The race HUD's speed units can be mph or km/h instead of following the language | PCGamingWiki: Colin McRae Rally, Video settings (units) | THIN_APP_PLAN F30; the two gauge paths are recovered in the parked reconstruction (`rea.official-eu.race-hud-prepare`); original bytes and branches checked against the community-patched EU v1.5 `Rally.exe`; the contributor tested Rally School speeds in the real game (numbers correct, MPH → KPH) | draft |
@@ -337,9 +337,9 @@ attached or linked.
   `46500c8e22ce3e943b6855eca63ae9288261162347ca76fa36cad77cbb19c0bb`).
 - **Status:** draft. Evidence: THIN_APP_PLAN F27 (1080p and 4K: HUD and menus from twins).
 
-> **HD 2D art.** The 2D art made for 640×480 is enlarged with sharp pixels at high resolutions. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
-> when it starts the game (the files on disk are not changed): redrawn/upscaled twins of the game's images load beside them and are sampled smoothly (hook library; the art pack is made by `cmr-hd` from the player's own files, `docs/UPSCALING.md`).
-> Technical note: texture loader `0x499ec0`, 2D surface loader `0x499320`, blit hook `0x49e3e0` (EU v1.5).
+> **HD 2D and 3D art.** The 2D art made for 640×480 is enlarged with sharp pixels at high resolutions. [https://github.com/akitaonrails/rea-colin-mcrae CMRLauncher] fixes it in memory
+> when it starts the game (the files on disk are not changed): redrawn/upscaled twins of the game's images load beside them and are sampled smoothly, and dynamic car body twins (`flags & 4 != 0`) sync the game's mud, dust and snow staging surface onto the HD texture (hook library; the art pack is made by `cmr-hd` from the player's own files, `docs/UPSCALING.md`).
+> Technical note: texture loader `0x499ec0`, 2D surface loader `0x499320`, blit hook `0x49e3e0`, car dirt splatter `0x458170` / upload `0x4585c0` (EU v1.5).
 
 ### C23: Escape backs out of Control Setup and Button Setup, and capture ignores stray directions (F28)
 

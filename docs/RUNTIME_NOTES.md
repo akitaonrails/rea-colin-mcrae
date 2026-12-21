@@ -3,6 +3,36 @@
 Observations from running the user's own game. Each entry: date, setup, what
 was seen. Static facts live in the parked reconstruction's documents (kept outside this repository) and local notes.
 
+## 2026-12-21: issue #17, dynamic car body mud, dust and snow on HD twins (F27)
+
+Reporter on Windows 11 23H2 observed that with the HD art pack enabled, seven
+cars accumulated mud and dust during stages (Toyota Celica, Audi Quattro, Ford
+RS200, Ford Escort Mk2, Seat Ibiza, Toyota Corolla and Ford Escort WRC) while
+the other seven cars stayed spotless (Subaru Impreza, Mitsubishi Lancer, Ford
+Escort Kit Car, Renault Maxi Megane, Peugeot 306 Maxi, VW Golf Kit Car and
+Skoda Felicia).
+
+Disassembly of `Rally.exe` (`0eb6ea96...`) confirmed that `0x454370..0x45464d`
+loads each car's main body texture via `0x499ef0(bmp, flags)` with
+`flags & 4 != 0`, which retains the `256x256` system-memory staging surface in
+`*(rec + 0x1c)` and staging `IDirect3DTexture2*` in `*(rec + 0x20)`. During
+driving (`0x458170`), `Rally.exe` splatters mud/dust/snow pixels directly into
+`*(game_rec + 0x1c)` and uploads them to `*(game_rec + 0x18)` in `0x4585c0`
+(`0x458637`), and restores clean pixels between stages in `0x4538b0`. The
+seven spotless cars are the exact seven cars in `hd-pack-4` that have an
+upscaled HD body twin (`512x512` or `1024x1024`), where `hd_set_render_state`
+bound `twin_handle` without syncing `*(game_rec + 0x1c)` onto
+`*(twin_rec + 0x1c)`.
+
+`cmrhooks.dll` now seeds `Rally.exe`'s stage mud/dust/snow RGB shades
+(`0x4f18b0..0x4f18d4`) and the original 8-bit car palette into `hd::to_8bit`
+for `flags & 4 != 0` textures on palettized devices (dgVoodoo2), snapshots the
+initial clean `game` and `twin` staging surfaces on load, checks a 64-bit
+staging row checksum once per frame per car body twin, propagates dirtied
+pixels and stage-clean restorations onto `twin`'s staging surface, uploads via
+`IDirect3DTexture2::Load`, and regenerates `F18` mipmaps on `twin`'s GPU
+texture. Pending visual confirmation on native Windows 11 + dgVoodoo2.
+
 
 ## 2026-12-07: speed units (F30), reported by the contributor (PR #13)
 
