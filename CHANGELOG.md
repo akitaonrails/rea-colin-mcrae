@@ -5,6 +5,8 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+## [0.13.3] - 2026-12-27
+
 ### Fixed
 
 - Single-language installs (such as English-only copies missing
