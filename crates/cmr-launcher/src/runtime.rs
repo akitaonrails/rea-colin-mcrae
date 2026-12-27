@@ -44,11 +44,72 @@ impl Policy for Cmr {
 }
 
 /// Brings `runtime` up to date with `game`, then makes sure the game's
-/// save folder exists.
+/// save folder exists and every language text file `Rally.exe` opens after
+/// the Codemasters logo (`0x004c1e64..0x004c1ec5`) is present in the
+/// private runtime copy (#18).
 pub fn sync(game: &Path, runtime: &Path) -> io::Result<SyncReport> {
-    let report = sdk::sync(game, runtime, &Cmr, MANIFEST)?;
+    let mut report = sdk::sync(game, runtime, &Cmr, MANIFEST)?;
     save_dir(runtime)?;
+    if let Some((donor, filled)) = fill_missing_languages(runtime)? {
+        report.warnings.push(format!(
+            "single-language install: copied language\\{donor} for missing {}",
+            filled.join(", ")
+        ));
+    }
     Ok(report)
+}
+
+/// Language text files `Rally.exe` loads after the Codemasters logo
+/// (`0x004c1e64..0x004c1ec5` loads `english`, `french`, `german`, `spanish`;
+/// `0x43bc00` references `italian` too). `Rally.exe` only null-checks the
+/// first slot (`english.txt`), so a single-language install without the
+/// other `.txt` files dereferences NULL at `0x0049b0e4` (`Rally.exe+0x9b0e4`,
+/// issue #18).
+pub const LANGUAGE_FILES: &[&str] = &[
+    "english.txt",
+    "french.txt",
+    "german.txt",
+    "spanish.txt",
+    "italian.txt",
+];
+
+/// Fills any missing [`LANGUAGE_FILES`] inside `runtime`'s `language` folder
+/// by copying an existing one (preferring `english.txt`), without touching
+/// the player's read-only game folder. Returns the donor filename and the
+/// missing filenames copied, if any.
+pub fn fill_missing_languages(runtime: &Path) -> io::Result<Option<(String, Vec<&'static str>)>> {
+    let Some(lang_dir) = paths::find_ignoring_case(runtime, "language").filter(|d| d.is_dir())
+    else {
+        return Ok(None);
+    };
+    let Some(donor) = LANGUAGE_FILES
+        .iter()
+        .find_map(|name| paths::find_ignoring_case(&lang_dir, name).filter(|p| p.is_file()))
+    else {
+        return Ok(None);
+    };
+    let donor_name = donor
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "english.txt".into());
+    let mut filled = Vec::new();
+    for &name in LANGUAGE_FILES {
+        if paths::find_ignoring_case(&lang_dir, name)
+            .filter(|p| p.is_file())
+            .is_some()
+        {
+            continue;
+        }
+        let dst = lang_dir.join(name);
+        fs::copy(&donor, &dst).map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("copy {} to {}: {e}", donor.display(), dst.display()),
+            )
+        })?;
+        filled.push(name);
+    }
+    Ok((!filled.is_empty()).then_some((donor_name, filled)))
 }
 
 /// Every file below `root`.
@@ -110,12 +171,20 @@ fn has_rel_file(root: &Path, parts: &[&str]) -> bool {
     false
 }
 
-/// Names of [`REQUIRED_FILES`] absent below `dir` (matched case-insensitively).
+/// Names of [`REQUIRED_FILES`] absent below `dir` (matched case-insensitively),
+/// plus `language\english.txt` if `language\` has none of [`LANGUAGE_FILES`].
 pub fn missing_game_files(dir: &Path) -> Vec<&'static str> {
-    REQUIRED_FILES
+    let mut missing: Vec<&'static str> = REQUIRED_FILES
         .iter()
         .filter_map(|&(display, parts)| (!has_rel_file(dir, parts)).then_some(display))
-        .collect()
+        .collect();
+    let has_language = LANGUAGE_FILES
+        .iter()
+        .any(|name| has_rel_file(dir, &["language", name]));
+    if !has_language {
+        missing.push("language\\english.txt");
+    }
+    missing
 }
 
 /// Checks that `dir` holds the installed game files alongside `Rally.exe`, not
@@ -334,10 +403,52 @@ mod tests {
 
         fs::create_dir_all(dir.join("INI")).unwrap();
         fs::write(dir.join("INI").join("LOADING.PAL"), b"pal").unwrap();
+        let err = check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5").unwrap_err();
+        assert!(err.contains("language\\english.txt"), "{err}");
+
+        fs::create_dir_all(dir.join("Language")).unwrap();
+        fs::write(dir.join("Language").join("ENGLISH.TXT"), b"lang").unwrap();
         assert_eq!(
             check_installed(&dir, "Polish eXtra Klasyka (2003) v1.5"),
             Ok(())
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Issue #18: single-language installs (e.g. English-only) omit
+    /// `language\french.txt` etc., causing `Rally.exe` to dereference NULL at
+    /// `0x0049b0e4` (`Rally.exe+0x9b0e4`) after the Codemasters logo. `sync`
+    /// fills the missing language files inside the private runtime copy from
+    /// the installed language file without touching the read-only game folder.
+    #[test]
+    fn sync_fills_missing_language_files_for_single_language_installs() {
+        let game = temp("single-lang-game");
+        let rt = temp("single-lang-rt");
+        fs::create_dir_all(game.join("Language")).unwrap();
+        fs::write(game.join("Rally.exe"), b"exe").unwrap();
+        fs::write(game.join("Language").join("English.txt"), b"hello").unwrap();
+
+        let report = sync(&game, &rt).unwrap();
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("french.txt") && w.contains("spanish.txt")),
+            "{:?}",
+            report.warnings
+        );
+        for name in LANGUAGE_FILES {
+            let p = paths::find_ignoring_case(&rt.join("Language"), name)
+                .unwrap_or_else(|| panic!("missing {name} in runtime"));
+            assert_eq!(fs::read(&p).unwrap(), b"hello", "{name}");
+        }
+        // The player's game folder stays untouched.
+        assert!(paths::find_ignoring_case(&game.join("Language"), "french.txt").is_none());
+        // A second sync is a no-op with no new warnings.
+        let second = sync(&game, &rt).unwrap();
+        assert!(second.warnings.is_empty(), "{:?}", second.warnings);
+
+        fs::remove_dir_all(&game).unwrap();
+        fs::remove_dir_all(&rt).unwrap();
     }
 }

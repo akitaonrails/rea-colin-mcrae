@@ -5,6 +5,18 @@ described on the GitHub releases page.
 
 ## Unreleased
 
+### Fixed
+
+- Single-language installs (such as English-only copies missing
+  `language\french.txt`, `german.txt`, `spanish.txt` or `italian.txt`) no
+  longer crash with `0xC0000005` at `Rally.exe+0x0009b0e4` right after the
+  Codemasters logo. `Rally.exe` (`0x004c1e64..0x004c1ec5`) loads all five
+  language slots without null-checking slots 1..4; `runtime::sync` now fills
+  missing language files inside the private runtime copy from the installed
+  language file without modifying the read-only game folder, and
+  `check_installed` rejects folders missing every `language\*.txt` file
+  ([#18](https://github.com/akitaonrails/rea-colin-mcrae/issues/18)).
+
 ## [0.13.2] - 2026-12-21
 
 ### Fixed

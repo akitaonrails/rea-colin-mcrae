@@ -28,6 +28,9 @@ jobs:
   ci:
     uses: akitaonrails/rea-launcher-sdk/.github/workflows/launcher-ci.yml@v0.16.0
     with:
+      # Rust 1.101.0 (2026-12-24) native TLS crashes i686-pc-windows-gnu tests
+      # under Wine on Ubuntu 24.04 with older MinGW-w64 + LLD.
+      rust-toolchain: "1.100.1"
       rust-target: i686-pc-windows-gnu
       # MinGW links the exe and the hook DLL, and compiles cmr-hd's libwebp
       # for the Windows target; zip/unzip for the package and the HD pack.
